@@ -44,7 +44,7 @@ public final class AutomationSignal extends ContentProvider {
     else s.request = "allow";
     CareEvents.record(c, "养护策略", CareEvent.policy(s.request, phase, level, temperature, lower, upper,
         p.getInt("heat", 40), p.getBoolean("thermal", false), p.getBoolean(Reading.HEALTH_HOLD, false), s.appointment));
-    SmartOutlet.observe(c, s.request, s.appointment == 0 ? 0 : s.appointment + BoostWindow.HOUR);
+    SmartOutlet.observe(c, s.request, s.appointment == 0 ? 0 : BoostPlan.end(p));
     if (destination.isEmpty()) { latest = null; return; }
     boolean changed = latest == null || !destination.equals(latest.destination)
         || !s.phase.equals(latest.phase) || !s.request.equals(latest.request)

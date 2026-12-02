@@ -253,9 +253,7 @@ final class CruiseDriver {
     boolean hot =
         HardwareCruise.hot(prefs.getBoolean("thermal", false), temp, prefs.getInt("heat", 40));
     boolean fault = r == null ? prefs.getBoolean(Reading.HEALTH_HOLD, false) : r.healthHold(prefs);
-    boolean scheduled = BoostWindow.permits(
-        BoostPlan.stage(prefs, System.currentTimeMillis(), phase, level), level,
-        prefs.getInt("low", 50), prefs.getInt("high", 75), temp, hot || fault);
+    boolean scheduled = BoostPlan.permits(prefs, System.currentTimeMillis(), phase, level, temp, hot || fault);
     if (scheduled) phase = ChargePhase.FILL;
     int operation = HardwareCruise.operation(active, observed, hold, phase, level, temp, hot || fault);
     if (operation == HardwareCruise.NONE) {

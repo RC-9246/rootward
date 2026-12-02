@@ -4,10 +4,12 @@ Rootward is an Android battery-care app with a Chinese interface. The ACC editio
 
 | 安装包 | 适合哪台手机 | 能做什么 |
 | --- | --- | --- |
-| [归根 1.8 · ACC 版](https://raw.githubusercontent.com/RC-9246/rootward/downloads/v1.8/Rootward-1.8.apk) | 已 root、内核支持停充 | 通过 ACC 控制真实充电，设置电量和温度区间，跨插拔保持停充，或手动、预约提前补电一次。 |
-| [归根 · Shizuku 1.5](https://raw.githubusercontent.com/RC-9246/rootward/downloads/v1.8/Rootward-Shizuku-1.5.apk) | 无 root，Shizuku 可选 | 跨插拔提醒、手动与每周预约补电、策略与执行记录、容量分析、养护方案、桌面组件和可选的 Home Assistant 插座控制。授权 Shizuku 后可读驱动和系统应用耗电，兼容机型可直接限充。 |
+| [归根 1.9 · ACC 版](https://raw.githubusercontent.com/RC-9246/rootward/downloads/v1.9/Rootward-1.9.apk) | 已 root、内核支持停充 | 通过 ACC 控制真实充电，保存命名的电量与温控方案，读回四项阈值，跨插拔保持停充，或手动、预约提前补电一次。 |
+| [归根 · Shizuku 1.6](https://raw.githubusercontent.com/RC-9246/rootward/downloads/v1.9/Rootward-Shizuku-1.6.apk) | 无 root，Shizuku 可选 | 跨插拔提醒、逐日出发与临时目标、策略与执行记录、单段电池曲线、容量分析、快捷磁贴和可选的 Home Assistant 插座控制。授权 Shizuku 后可读驱动和系统应用耗电，兼容机型可直接限充。 |
 
 两个版本使用独立包名，可以并存。若选择多个充电控制器，请检查各自的电量与温控限制。[Shizuku 版的功能、授权与构建方法](shizuku/README.md)
+
+[本版验证结果](docs/strong-release.md) · [AlDente 与 Android 同类功能逐项对照](docs/five-round-comparison.md) · [APK、两份源码包和校验值](https://github.com/RC-9246/rootward/tree/downloads/v1.9)
 
 ## 内置 ACC 与 Magisk
 
@@ -31,6 +33,14 @@ ACC 版签名 APK 内置 VR25 发布的原版 ACC 模块。首次安装时，在
 - 此功能适配 ACC v2023.10.16 的默认配置、百分比阈值和可用的硬件停充开关。严格模式用保存的阶段处理守护重启时的区间中段，原配置中的 `off_mid` 保留。若 `resume_temp` 带 `r`，ACC 可按温度越过恢复电量，归根会提示冲突并禁止开启跨插拔保持。
 - 在 root 管理器中授权归根，然后点「刷新」读取手机现有配置。点「应用」后，归根会从 ACC 读回设置并核对。「养护指南与初始设置」可恢复本应用首次读取的电量或温度区间。
 - 仪表盘显示带读取时间的 ACC 驱动电量、温度和状态，方便对照 Android 的显示值。单次补电使用 ACC 实际采用的电量判定。前台约每分钟复核，失去有效读数会停用相关写入。若明确读到 ACC 守护进程已停止，可以在应用内手动启动并核验状态。
+
+### ACC 1.9 的电量与温控方案
+
+在「充电控制 → 电量与温控方案」可以预览长期接电（45–55%、35–38°C）、日常巡航（50–75%、35–40°C）与出行（65–90%、35–40°C）。四个数字依次表示电量恢复线、停充上限、温度恢复线和高温暂停线。点「保存当前阈值」可以把从 ACC 读到的四项保存为本机命名方案。可覆盖同名方案或删除自定义方案。只保存或浏览方案时不会写入充电配置。
+
+选择方案后，界面列出当前值和所选值。点「应用并核对」时，归根重新检查 ACC 的关机阈值和百分比模式，一次提交四项设置，逐项读回。现有恢复温度带 `r` 时沿用这个后缀，界面会提示其允许温度条件越过电量下限。方案只包含这四项。跨插拔巡航开关和高级控制项仍由各自入口管理。
+
+「充电控制 → ACC 高级诊断」显示最近一次从 ACC 成功读取的电流与电压上限、冷却的起始电量或电压、温度、充电与冷却时长、冷却电流、空闲偏好、空闲电流阈值及开关配置。空配置与缺少字段分别显示。电池端实测可对照仪表盘。ACC v2023.10.16 对电量控制值大于 3000 的项按毫伏比较，101–3000 则按百分比比较并超出通常的 0–100% 范围。高级诊断只读取配置。[ACC 默认配置与单位](https://github.com/VR-25/acc/blob/v2023.10.16/install/default-config.txt) · [ACC 阈值判断](https://github.com/VR-25/acc/blob/v2023.10.16/install/accd.sh)
 
 [导出 CSV 的离线会话查看器](shizuku/tools/session-viewer.html) · [五轮回归与下载校验](docs/five-round-audit.md) · [本轮竞品与原厂方案调研](docs/capability-review.md) · [查看能力边界和竞品功能取舍](docs/capabilities.md) · [Android 版本与界面验证范围](docs/android-compatibility.md)
 

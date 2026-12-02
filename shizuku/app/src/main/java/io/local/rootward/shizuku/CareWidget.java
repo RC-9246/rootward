@@ -58,9 +58,8 @@ public final class CareWidget extends AppWidgetProvider {
       if (r == null ? p.getBoolean(Reading.HEALTH_HOLD, false) : r.healthHold(p)) state = "系统电池保护";
       else if (hot) state = "高温保护";
       else if (r == null || r.level < 0 || r.temp == Integer.MIN_VALUE) state = "等待有效读数";
-      else if (BoostWindow.permits(
-          BoostPlan.stage(p, r.time, phase, r.level), r.level, lo, hi, r.temp, false))
-        state = "预约补电中";
+      else if (BoostPlan.permits(p, r.time, phase, r.level, r.temp, false))
+        state = "预约补至 " + BoostPlan.target(p) + "%";
       else if (phase == ChargePhase.WAIT) state = "等待回落";
       else if (phase == ChargePhase.MANUAL) state = "本次提前补电";
       else state = "允许充向上限";

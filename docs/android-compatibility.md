@@ -1,6 +1,8 @@
 # Android 适配与验证
 
-2026 年 11 月 28 日更新。ACC 1.8 修复 Android 6 的巡航插件迁移，无 root 1.5 增加每周计划与策略、执行和系统观测记录。具体测试环境、逐轮结果与未验证项目见[五轮验收](five-round-audit.md)。
+2026 年 12 月 2 日的 ACC 1.9 与无 root 1.6 涵盖最低系统、Android 17.2 和 Canary。各环境的逐项结果见[本版验收](strong-release.md)。
+
+2026 年 11 月 28 日的基线中，ACC 1.8 修复 Android 6 的巡航插件迁移，无 root 1.5 增加每周计划与策略、执行和系统观测记录。具体测试环境、逐轮结果与未验证项目见[五轮验收](five-round-audit.md)。
 
 ## ACC 1.7 与无 root 1.4
 

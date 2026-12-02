@@ -46,6 +46,10 @@ final class BoostSetup {
   interface TimeSelection { boolean selected(int hour, int minute); }
 
   static void chooseTime(Activity a, LocalTime initial, TimeSelection selection) {
+    chooseTime(a, initial, "选择补电窗口的开始时间", selection);
+  }
+
+  static void chooseTime(Activity a, LocalTime initial, String label, TimeSelection selection) {
     AlertDialog.Builder builder = new AlertDialog.Builder(a);
     TimePicker picker = new TimePicker(builder.getContext());
     picker.setIs24HourView(true);
@@ -56,7 +60,7 @@ final class BoostSetup {
     int pad = Math.round(12 * a.getResources().getDisplayMetrics().density);
     content.setPadding(pad, pad, pad, pad);
     TextView title = new TextView(builder.getContext());
-    title.setText("选择补电窗口的开始时间");
+    title.setText(label);
     title.setTextSize(20);
     title.setTypeface(Typeface.DEFAULT_BOLD);
     if (Build.VERSION.SDK_INT >= 28) title.setAccessibilityHeading(true);

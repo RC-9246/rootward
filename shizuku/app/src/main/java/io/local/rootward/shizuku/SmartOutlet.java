@@ -45,9 +45,10 @@ final class SmartOutlet {
       return SystemClock.elapsedRealtime() - at > 150000
               || (until > 0
                   && (System.currentTimeMillis() >= until
-                      || BoostPlan.start(policy) != until - BoostWindow.HOUR
+                      || BoostPlan.start(policy) <= 0 || System.currentTimeMillis() < BoostPlan.start(policy)
+                      || BoostPlan.end(policy) != until
                       || policy.getBoolean("thermal", false)
-                      || policy.getInt("phase", 0) != ChargePhase.WAIT))
+                      || (!BoostPlan.departure(policy) && policy.getInt("phase", 0) != ChargePhase.WAIT)))
           ? "unknown"
           : request;
     }

@@ -39,3 +39,11 @@ java -cp build/tests io.local.rootward.shizuku.WeeklyWindowTest
 javac -encoding UTF-8 --release 8 -cp build/tests -d build/tests \
   app/src/main/java/io/local/rootward/shizuku/CareEvent.java tests/CareEventTest.java
 java -cp build/tests io.local.rootward.shizuku.CareEventTest
+
+javac -encoding UTF-8 --release 8 -cp build/tests -d build/tests \
+  app/src/main/java/io/local/rootward/shizuku/DepartureTiming.java tests/DepartureTimingTest.java
+java -cp build/tests io.local.rootward.shizuku.DepartureTimingTest
+
+javac -encoding UTF-8 --release 8 -cp build/tests -d build/tests \
+  app/src/main/java/io/local/rootward/shizuku/SessionSeries.java tests/SessionSeriesTest.java
+java -cp build/tests io.local.rootward.shizuku.SessionSeriesTest

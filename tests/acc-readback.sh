@@ -11,12 +11,36 @@ printf '61\n' > supplies/gauge/capacity
 printf '376\n' > supplies/gauge/temp
 printf 'Not charging\n' > supplies/gauge/status
 echo 9 > daemon
+cat > configuration <<'CFG'
+resume_capacity=50
+pause_capacity=75
+shutdown_capacity=5
+shutdown_temp=55
+resume_temp=40
+max_temp=45
+max_charging_current=1250
+max_charging_voltage=4100
+cooldown_capacity=4050
+cooldown_charge=55
+cooldown_pause=5
+cooldown_temp=37
+cooldown_current=
+prioritize_batt_idle_mode=no
+CFG
 cat > bin/acc <<'ACC'
 #!/bin/sh
 case "$*" in
     "-v") echo "v2023.10.16 (202310160)" ;;
-    "-sp "*) printf 'resume_capacity=50\npause_capacity=75\nshutdown_capacity=1\nresume_temp=40\nmax_temp=45\n' ;;
-    "-s "*) touch "$ROOTWARD_FIXTURE/settings-written" ;;
+    "-sp "*) cat "$ROOTWARD_FIXTURE/configuration" ;;
+    "-s "*) printf '%s\n' "$*" >> "$ROOTWARD_FIXTURE/settings-written"
+        if [ ! -e "$ROOTWARD_FIXTURE/mismatch" ]; then
+            shift
+            for field do
+                awk -v f="$field" -F= '$1 != substr(f,1,index(f,"=")-1)' configuration > next
+                printf '%s\n' "$field" >> next
+                mv next configuration
+            done
+        fi ;;
     "-D") exit "$(cat "$ROOTWARD_FIXTURE/daemon")" ;;
     "-D start") echo 0 > "$ROOTWARD_FIXTURE/daemon"; echo 1 >> "$ROOTWARD_FIXTURE/started" ;;
     *) exit 1 ;;
@@ -35,5 +59,5 @@ SU
 chmod +x bin/acc bin/su
 export PATH="$ROOTWARD_FIXTURE/bin:$PATH"
 src="$project/app/src/main/java/io/local/accpanel"
-javac -d classes "$src/StrictHold.java" "$src/AccBackend.java" "$project/tests/AccReadbackTest.java"
+javac -d classes "$src/StrictHold.java" "$src/CareProfile.java" "$src/AccBackend.java" "$project/tests/AccReadbackTest.java"
 java -cp classes io.local.accpanel.AccReadbackTest

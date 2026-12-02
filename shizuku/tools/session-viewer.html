@@ -12,12 +12,17 @@ main{max-width:56rem;margin:auto;padding:clamp(1rem,4vw,3rem)}
 h1{font-size:clamp(1.75rem,4vw,2.8rem);line-height:1.2}h2{font-size:1.25rem}
 p{margin:.7rem 0}header,section{padding:1rem 0;border-bottom:1px solid var(--line)}
 label{display:block;font-weight:650;margin:.7rem 0 .2rem}input,select{font:inherit;width:100%;min-height:2.75rem;color:var(--ink);border:1px solid var(--line);border-radius:.4rem;background:var(--box);padding:.4rem}
+select{max-width:100%;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 :focus-visible{outline:3px solid var(--green);outline-offset:2px}
 #status,.sub{color:var(--muted);overflow-wrap:anywhere}
 figure{margin:1.3rem 0}canvas{display:block;width:100%;height:12rem}
 #range{font-weight:650}.ticks{display:flex;justify-content:space-between;gap:1rem;font-size:.9rem;color:var(--muted);flex-wrap:wrap}
 dt{font-weight:650}dd{margin:0 0 .8rem}.controls>div{min-width:0}.controls{display:grid;gap:.8rem;grid-template-columns:1fr 2fr}
 @media(max-width:34rem){.controls{grid-template-columns:1fr}main{padding:1rem}canvas{height:9rem}}
+details summary{font-weight:650;cursor:pointer;padding:.55rem 0;color:var(--green)}
+#comparisonTable{width:100%;border-collapse:collapse;table-layout:fixed;margin:1rem 0;font-variant-numeric:tabular-nums}
+#comparisonTable th,#comparisonTable td{border-bottom:1px solid var(--line);text-align:left;vertical-align:top;padding:.6rem .35rem;overflow-wrap:anywhere}
+#comparisonTable thead th{background:var(--box)}#comparisonTable th:first-child{width:24%}
 [hidden]{display:none}
 </style>
 <main>
@@ -53,6 +58,22 @@ dt{font-weight:650}dd{margin:0 0 .8rem}.controls>div{min-width:0}.controls{displ
 <h2>屏幕交互状态与电量变化</h2>
 <dl><dt>可交互期间</dt><dd id="active"></dd><dt>不可交互期间</dt><dd id="idle"></dd></dl>
 <p class="sub">按两个端点均属同一交互状态的相邻样本计算电量净变化。每组至少覆盖 5 分钟、3 对样本且净变动至少 2 个百分点。单次跳变超过 5 个百分点的间隔跳过。系统的可交互状态也受锁屏与息屏显示设置影响。</p>
+</section>
+<section>
+<details id="comparison">
+<summary>与另一段会话比较</summary>
+<p id="compareNotice" class="sub" role="status"></p>
+<div id="compareControls" hidden>
+<label for="comparePeer">会话 B（同一文件中的其他会话）</label>
+<select id="comparePeer"></select>
+<table id="comparisonTable">
+<caption>会话 A 为上方所选会话，编号按文件中的出现顺序排列。</caption>
+<thead><tr><th scope="col">指标</th><th id="compareA" scope="col">会话 A</th><th id="compareB" scope="col">会话 B</th></tr></thead>
+<tbody id="compareRows"></tbody>
+</table>
+<p class="sub">电流和功率是电池端的带符号平均值，正值为净流入，负值为净流出。按相邻有效样本的时间加权；功率需要同一时刻的电流和电压。覆盖时间随指标显示。电量变化按系统上报的电量百分比计算。</p>
+</div>
+</details>
 </section>
 </div>
 </div>
@@ -106,6 +127,12 @@ function parseExport(csv) {
 }
 const stamp = t => new Date(t).toLocaleString('zh-CN',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false});
 const duration = ms => (ms/60000).toLocaleString('zh-CN',{maximumFractionDigits:1})+' 分钟';
+function rateDescription(g) {
+  const observed=duration(g.ms)+'，'+g.pairs+' 对样本';
+  if(g.ms<300000 || g.pairs<3 || Math.abs(g.change)<2) return '有效覆盖 '+observed+'，不足以估算速度。';
+  const speed=(g.change>0?'+':'')+(g.change*3600000/g.ms).toFixed(1);
+  return speed+' 个百分点/小时（'+observed+'）。';
+}
 function speeds(rows) {
   const groups = [{ms:0,change:0,pairs:0},{ms:0,change:0,pairs:0}];
   for (let i=1;i<rows.length;i++) {
@@ -115,12 +142,12 @@ function speeds(rows) {
     const group=groups[a.screen];
     group.ms+=span; group.change+=b.pct-a.pct; group.pairs++;
   }
-  return groups.map(g=>{
-    const observed=duration(g.ms)+'，'+g.pairs+' 对样本';
-    if(g.ms<300000 || g.pairs<3 || Math.abs(g.change)<2) return '有效覆盖 '+observed+'，不足以估算速度。';
-    const speed=(g.change>0?'+':'')+(g.change*3600000/g.ms).toFixed(1);
-    return speed+' 个百分点/小时（'+observed+'）。';
-  });
+  return groups.map(rateDescription);
+}
+function sessionOption(index) {
+  const row=sessions[index][0];
+  return new Option('#'+(index+1)+' · '+stamp(row.time)+' · '+(sources[row.plug] || '电源未知')
+      +' · '+(states[row.status] || '状态未知'),index);
 }
 function selectSessions() {
   const filter=byId('filter').value, select=byId('session');
@@ -129,8 +156,7 @@ function selectSessions() {
   for (let i=sessions.length-1;i>=0;i--) {
     const first=sessions[i][0], state=states[first.status];
     if (filter!=='all' && filter!==(state?String(first.status):'unknown')) continue;
-    const label=stamp(first.time)+' · '+(sources[first.plug] || '电源未知')+' · '+(state || '状态未知');
-    options.appendChild(new Option(label,i));
+    options.appendChild(sessionOption(i));
   }
   select.appendChild(options);
   const empty=!select.options.length;
@@ -150,6 +176,84 @@ function showSession() {
   byId('summary').textContent=stamp(first.time)+' 至 '+stamp(last.time)+'，覆盖 '+duration(last.time-first.time)+'。'+rows.length+' 个样本，电量从 '+pct(first.pct)+' 到 '+pct(last.pct)+'。';
   const [off,on]=speeds(rows); byId('active').textContent=on; byId('idle').textContent=off;
   drawChart();
+  configureComparison();
+}
+function describeSession(rows) {
+  const first=rows[0], last=rows[rows.length-1], total=rows.length;
+  let low=Infinity, high=-Infinity, peak=-Infinity, levels=0, temps=0;
+  let currentSum=0, currentMs=0, powerSum=0, powerMs=0;
+  const net={ms:0,change:0,pairs:0};
+  for (let i=0;i<total;i++) {
+    const b=rows[i];
+    if(b.pct!=null){low=Math.min(low,b.pct);high=Math.max(high,b.pct);levels++;}
+    if(b.temp!=null){peak=Math.max(peak,b.temp);temps++;}
+    if(i===0) continue;
+    const a=rows[i-1], ms=b.time-a.time;
+    if(ms<=0 || ms>150000) continue;
+    if(a.pct!=null && b.pct!=null && Math.abs(b.pct-a.pct)<=5) {
+      net.ms+=ms;net.change+=b.pct-a.pct;net.pairs++;
+    }
+    if(a.current==null || b.current==null) continue;
+    currentSum+=ms*(a.current+b.current)/2;currentMs+=ms;
+    if(a.voltage!=null && b.voltage!=null) {
+      powerSum+=ms*(a.voltage*a.current+b.voltage*b.current)/2000000;powerMs+=ms;
+    }
+  }
+  function average(sum,ms,digits,unit){
+    if(!ms) return '无连续有效读数';
+    const mean=sum/ms, value=Number(mean.toFixed(digits));
+    return (value>0?'+':'')+value.toFixed(digits)+' '+unit+'（覆盖 '+duration(ms)+'）';
+  }
+  const [idle,active]=speeds(rows);
+  return [
+    ['起止时间',stamp(first.time)+' 至 '+stamp(last.time)],
+    ['电源与系统状态',(sources[first.plug] || '电源未知')+' · '+(states[first.status] || '状态未知')],
+    ['观测时长',duration(last.time-first.time)+'（'+total+' 个样本）'],
+    ['电量范围',levels?low+'%–'+high+'%（'+levels+'/'+total+' 个样本）':'没有电量读数'],
+    ['平均电量净变化',rateDescription(net)],
+    ['平均电池端净电流',average(currentSum,currentMs,1,'mA')],
+    ['平均电池端净功率',average(powerSum,powerMs,2,'W')],
+    ['峰值电池温度',temps?peak.toFixed(1)+' °C（'+temps+'/'+total+' 个样本）':'没有温度读数'],
+    ['可交互期间',active],['不可交互期间',idle]
+  ];
+}
+function configureComparison() {
+  if(!byId('comparison').open || !selected()) return;
+  const peer=byId('comparePeer'), primary=Number(byId('session').value);
+  const hasPeer=sessions.length>=2;
+  byId('compareControls').hidden=!hasPeer;
+  if(!hasPeer){byId('compareNotice').textContent='此文件只有一段会话，需有两段记录才能比较。';return;}
+  // Build the full second list only when opened. Later selections change one excluded option.
+  if(peer.options.length!==sessions.length) {
+    const items=document.createDocumentFragment();
+    for(let i=sessions.length-1;i>=0;i--) items.appendChild(sessionOption(i));
+    peer.options.length=0;
+    peer.appendChild(items);
+  }
+  const old=peer.querySelector('option:disabled');
+  if(old) old.disabled=false;
+  peer.options[sessions.length-1-primary].disabled=true;
+  if(!peer.value || Number(peer.value)===primary) peer.value=String(primary===sessions.length-1?primary-1:sessions.length-1);
+  showComparison();
+}
+function showComparison() {
+  if(!selected() || sessions.length<2) return;
+  const a=Number(byId('session').value), b=Number(byId('comparePeer').value);
+  if(a===b || !sessions[b]) return;
+  const left=sessions[a],right=sessions[b],different=left[0].plug!==right[0].plug || left[0].status!==right[0].status;
+  byId('compareNotice').textContent=(different?'两段记录的电源或系统充放电状态不同。':'')
+      +'充电器、负载、起始电量和环境温度可能各异。墙插输入功率需要外部仪表测量。';
+  byId('compareA').textContent='会话 A · #'+(a+1);
+  byId('compareB').textContent='会话 B · #'+(b+1);
+  const av=describeSession(left), bv=describeSession(right), fragment=document.createDocumentFragment();
+  av.forEach(([name,value],i)=>{
+    const row=document.createElement('tr'), label=document.createElement('th');
+    label.scope='row';label.textContent=name;row.appendChild(label);
+    for(const text of [value,bv[i][1]]){const cell=document.createElement('td');cell.textContent=text;row.appendChild(cell);}
+    fragment.appendChild(row);
+  });
+  const body=byId('compareRows');
+  body.textContent='';body.appendChild(fragment);
 }
 function drawChart() {
   const rows=selected();
@@ -197,6 +301,7 @@ for(const key of Object.keys(metrics)) {
 byId('file').addEventListener('change',()=>{
   const version=++generation, file=byId('file').files[0];
   byId('report').hidden=true; sessions=[];byId('filter').value='all';
+  byId('comparePeer').options.length=0;byId('compareRows').textContent='';
   if(!file){byId('status').textContent='等待选择文件。';return;}
   byId('status').textContent='正在读取 '+file.name+'…';
   const reader=new FileReader();
@@ -213,6 +318,8 @@ byId('file').addEventListener('change',()=>{
   reader.readAsText(file,'utf-8');
 });
 byId('filter').addEventListener('change',selectSessions);byId('session').addEventListener('change',showSession);
+byId('comparison').addEventListener('toggle',configureComparison);
+byId('comparePeer').addEventListener('change',showComparison);
 byId('metric').addEventListener('change',drawChart);window.addEventListener('resize',drawChart);
 const scheme=window.matchMedia('(prefers-color-scheme: dark)');
 if(scheme.addEventListener) scheme.addEventListener('change',drawChart);

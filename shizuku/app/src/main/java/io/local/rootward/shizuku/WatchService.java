@@ -11,6 +11,7 @@ public final class WatchService extends Service {
       UPDATE = "io.local.rootward.shizuku.UPDATE";
   private final Handler handler = new Handler(Looper.getMainLooper());
   private Archive archive;
+  private final DeparturePace departurePace = new DeparturePace();
   private CruiseDriver cruise;
   private long segment;
   private int lastLevel = -2, lastPlug = -2, lastStatus = -2, lastTemp = Integer.MIN_VALUE;
@@ -24,7 +25,7 @@ public final class WatchService extends Service {
           tick();
           long now = System.currentTimeMillis();
           long start = BoostPlan.start(ObserverApp.prefs(WatchService.this));
-          long next = now < start ? start : start + BoostWindow.HOUR;
+          long next = now < start ? start : BoostPlan.end(ObserverApp.prefs(WatchService.this));
           long delay = start > 0 && next > now ? Math.min(next - now, 60000L) : 60000L;
           handler.postDelayed(this, delay);
         }
@@ -107,6 +108,7 @@ public final class WatchService extends Service {
     if (!p.getBoolean("watch", false)) return;
     Reading r = Reading.now(this);
     if (r == null) {
+      departurePace.sample(p, System.currentTimeMillis(), -1, 0, false);
       CareEvents.system(this, segment, null);
       AutomationSignal.publish(this, p, p.getInt("phase", ChargePhase.FILL), -1,
           p.getInt("low", 50), p.getInt("high", 75), Integer.MIN_VALUE, false);
@@ -140,8 +142,16 @@ public final class WatchService extends Service {
             "自动补电建议已暂停。请查看系统电池状态。", false));
       } else nm.cancel(BATTERY_HEALTH_NOTICE);
     }
-    if (phase != old) {
-      p.edit().putInt("phase", phase).apply();
+    if (phase != old) p.edit().putInt("phase", phase).apply();
+    departurePace.sample(p, r.time, r.level, r.plug, !fault && r.temp != Integer.MIN_VALUE
+        && !HardwareCruise.hot(thermal, r.temp, hot) && r.status == BatteryManager.BATTERY_STATUS_CHARGING);
+    // An expired reservation left by a suspended process must release the slot before
+    // evaluating today's recurring rules.
+    if (BoostPlan.stage(p, r.time, phase, r.level) == BoostWindow.Stage.FINISHED)
+      checkBoost(p, r, phase, hardware);
+    DeparturePlan.observe(p, r.time, phase, r.level);
+    if (phase != old && !(BoostPlan.departure(p)
+        && BoostPlan.stage(p, r.time, phase, r.level) == BoostWindow.Stage.OPEN)) {
       String msg;
       if (phase == ChargePhase.WAIT) msg = hardware ? "达到巡航上限，正在核对驱动停充。" : outlet ? "已到上限，正在核对充电插座。" : "达到提醒上限，可拔线或手动暂停充电。";
       else msg = hardware ? "达到恢复下限，正在核对温度及驱动状态。" : outlet ? "已到下限，正在核对温度和充电插座。" : "达到恢复下限，需要时可接电或手动恢复。";
@@ -160,8 +170,8 @@ public final class WatchService extends Service {
     } else if (thermal && r.temp != Integer.MIN_VALUE && r.temp <= (hot - 2) * 10)
       p.edit().putBoolean("thermal", false).apply();
     WeeklyPlan.observe(p, r.time, phase, r.level);
-    boolean boost = checkBoost(p, r, phase, lo, hi, hardware);
-    AutomationSignal.publish(this, p, phase, r.level, lo, hi, r.temp, boost);
+    boolean boost = checkBoost(p, r, phase, hardware);
+    AutomationSignal.publish(this, p, phase, r.level, lo, BoostPlan.target(p), r.temp, boost);
     cruise.sample();
     if (lastSaved == 0
         || r.time - lastSaved >= 55000
@@ -190,25 +200,28 @@ public final class WatchService extends Service {
     CareWidget.refresh(this);
   }
 
-  private boolean checkBoost(SharedPreferences p, Reading r, int phase, int lo, int hi, boolean hardware) {
+  private boolean checkBoost(SharedPreferences p, Reading r, int phase, boolean hardware) {
     BoostWindow.Stage stage = BoostPlan.stage(p, r.time, phase, r.level);
     if (stage == BoostWindow.Stage.NONE) return false;
     boolean announced = p.getBoolean(BoostPlan.ANNOUNCED, false);
-    boolean allow = BoostWindow.permits(stage, r.level, lo, hi, r.temp,
+    int target = BoostPlan.target(p);
+    boolean departure = BoostPlan.departure(p);
+    boolean allow = BoostPlan.permits(p, r.time, phase, r.level, r.temp,
         p.getBoolean("thermal", false) || r.healthHold(p));
     NotificationManager nm = getSystemService(NotificationManager.class);
     if (stage == BoostWindow.Stage.FINISHED) {
       BoostPlan.clear(p.edit()).apply();
-      if (announced || r.level >= hi) {
-        String msg = r.level >= hi ? "已达到原上限 " + hi + "%，恢复等待下限。"
+      if (announced || r.level >= target) {
+        String msg = r.level >= target ? "已达到充电目标 " + target + "%，恢复等待下限。"
             : "已恢复常规电量与温控策略。";
         nm.notify(BoostPlan.NOTICE, notice(ALERT, "预约补电已结束", msg, false));
       } else nm.cancel(BoostPlan.NOTICE);
     } else if (allow != announced) {
       p.edit().putBoolean(BoostPlan.ANNOUNCED, allow).apply();
-      String msg = allow ? "本次窗口内可补至 " + hi + "%。"
+      String msg = allow ? "本次窗口内可补至 " + target + "%。"
           + (hardware ? "归根正在核对驱动。" : "如需实际充电，请接入电源或由外部联动供电。")
           : "待电量与温度读数满足条件后，窗口内可继续。";
+      if (allow && departure) nm.cancel(32);
       nm.notify(BoostPlan.NOTICE, notice(ALERT, allow ? "已到预约补电时间" : "预约补电暂缓", msg, false));
     }
     return allow;

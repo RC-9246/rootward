@@ -31,6 +31,8 @@ public final class BatteryView {
         void guide();
         void history();
         void bundledAcc();
+        void profiles();
+        void advanced();
         void onApplyTemperature(int resume, int pause);
         void toggleCableHold();
         void reloadCableHold();
@@ -121,6 +123,12 @@ public final class BatteryView {
         dashboardPage = page(dashboard, shortWindow);
         LinearLayout controls = column();
         addControls(controls);
+        Button profiles = actionButton("电量与温控方案", washed, accent);
+        profiles.setOnClickListener(v -> actions.profiles());
+        controls.addView(profiles, block());
+        Button advanced = actionButton("ACC 高级诊断", washed, accent);
+        advanced.setOnClickListener(v -> actions.advanced());
+        controls.addView(advanced, block());
         Button guide = actionButton("养护指南与初始设置", bg, accent);
         guide.setOnClickListener(v -> actions.guide());
         gap(controls, 8);

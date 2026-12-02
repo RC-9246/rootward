@@ -23,7 +23,7 @@ public final class AccBackend {
     private static final String SELECT = "^(resume_capacity|pause_capacity|shutdown_capacity|"
             + "max_temp|resume_temp|shutdown_temp|cooldown_temp|cooldown_capacity|"
             + "cooldown_charge|cooldown_pause|cooldown_current|prioritize_batt_idle_mode|"
-            + "allow_idle_above_pcap|force_off|charging_switch|max_charging_current|max_charging_voltage)=";
+            + "allow_idle_above_pcap|idle_threshold|batt_status_workaround|cooldown_custom|force_off|charging_switch|max_charging_current|max_charging_voltage)=";
     private static final String SNAPSHOT =
             "printf '\\n__VERSION__\\n'\n"
             + "\"$acc\" -v || exit $?\n"
@@ -137,6 +137,59 @@ public final class AccBackend {
             details = "ACC " + version + " · 守护进程" + daemon;
         }
 
+        private String quantity(String key, String unit) {
+            String value = fields.get(key);
+            if (value == null) return "未上报";
+            if (value.isEmpty()) return "未设置";
+            return value.matches("[0-9]{1,8}") ? value + unit : "格式未知";
+        }
+
+        private String choice(String key) {
+            String value = fields.get(key);
+            if (value == null) return "未上报";
+            if ("false".equals(value)) return "关闭";
+            if ("true".equals(value)) return "开启";
+            return value.isEmpty() ? "未设置" : "格式未知";
+        }
+
+        private String configured(String key, String present, String empty) {
+            String value = fields.get(key);
+            return value == null ? "未上报" : value.isEmpty() ? empty : present;
+        }
+
+        static String capacityUnit(int value) {
+            // ACC v2023.10.16 compares values up to 3000 with the reported percentage.
+            if (value > 3000) return " mV";
+            return value > 100 ? "%（超出电量范围）" : "%";
+        }
+
+        String capacityRange() {
+            String loUnit = capacityUnit(lower), hiUnit = capacityUnit(upper);
+            return lower + (loUnit.equals(hiUnit) ? "" : loUnit) + "–" + upper + hiUnit;
+        }
+
+        public String advancedReport() {
+            Integer threshold = reading("cooldown_capacity", 0, 99999);
+            String idle = fields.get("prioritize_batt_idle_mode");
+            String idlePreference = "no".equals(idle) ? "优先非空闲开关" : choice("prioritize_batt_idle_mode");
+            return "来源为 ACC 配置（acc -sp）。实际供电状态与电池端电流可在仪表盘对照。"
+                    + "\n\n充电限制\n电流上限  " + quantity("max_charging_current", " mA")
+                    + "\n电压上限  " + quantity("max_charging_voltage", " mV")
+                    + "\n\n分段冷却\n起始电量或电压  " + quantity("cooldown_capacity", threshold == null ? "" : capacityUnit(threshold))
+                    + "\n起始温度  " + quantity("cooldown_temp", " °C")
+                    + "\n充电段  " + quantity("cooldown_charge", " 秒")
+                    + "\n冷却段  " + quantity("cooldown_pause", " 秒")
+                    + "\n冷却时限流  " + quantity("cooldown_current", " mA")
+                    + "\n自定义冷却  " + configured("cooldown_custom", "已配置，优先于常规冷却", "未设置")
+                    + "\n周期冷却需要成对的充电和冷却时长。冷却限流也可单独配置。"
+                    + "\n\n空闲与供电\n自动选择开关时优先空闲模式  " + idlePreference
+                    + "\n超过上限时允许空闲  " + choice("allow_idle_above_pcap")
+                    + "\n按电流辅助判断空闲  " + choice("batt_status_workaround")
+                    + "\n空闲电流阈值（绝对值）  " + quantity("idle_threshold", " mA")
+                    + "\n充电开关  " + configured("charging_switch", "已配置", "自动探测")
+                    + "\n实际旁路能力取决于机型和当前驱动。";
+        }
+
         private Integer optionalCount(String key) {
             String value = fields.get(key);
             return value != null && value.matches("[0-9]{1,6}") ? Integer.valueOf(value) : null;
@@ -175,35 +228,51 @@ public final class AccBackend {
     }
 
     public static synchronized State apply(int lower, int upper) throws Exception {
-        if (lower < 5 || lower >= upper || upper > 100) {
-            throw new IOException("恢复电量应在 5% 及以上，低于暂停电量，上限为 100%。");
-        }
+        CareProfile.validateCapacity(lower, upper);
         State current = read();
-        if (current.upper > 100 || current.lower > 100) {
-            throw new IOException("现有电量控制采用电压单位，面板仅编辑百分比模式。");
-        }
-        int shutdown = current.number("shutdown_capacity");
-        if (shutdown <= 100 && lower <= shutdown) {
-            throw new IOException("恢复电量须高于 ACC 的关机阈值 " + shutdown + "%。");
-        }
+        checkCapacity(current, lower);
         State saved = write("resume_capacity=" + lower + " pause_capacity=" + upper);
         if (saved.lower != lower || saved.upper != upper) throw mismatch();
         return saved;
     }
 
-    public static synchronized State applyTemperature(int resume, int pause) throws Exception {
-        if (pause < 35 || pause > 50 || resume < 1 || resume >= pause) {
-            throw new IOException("暂停温度可设为 35–50°C，恢复温度必须为较低的正整数。");
+    private static void checkCapacity(State current, int lower) throws IOException {
+        if (current.upper > 100 || current.lower > 100) {
+            throw new IOException("现有电量阈值超出 0–100%，请先在 ACC 确认单位和区间。");
         }
+        int shutdown = current.number("shutdown_capacity");
+        if (shutdown <= 3000 && lower <= shutdown) {
+            throw new IOException("恢复电量须高于 ACC 的关机阈值 " + shutdown + "%。");
+        }
+    }
+
+    public static synchronized State applyTemperature(int resume, int pause) throws Exception {
+        CareProfile.validateTemperature(resume, pause);
         State current = read();
+        checkTemperature(current, pause);
+        String value = resume + (current.resumeOverridesCapacity ? "r" : "");
+        State saved = write("resume_temp=" + value + " max_temp=" + pause);
+        if (!value.equals(saved.fields.get("resume_temp")) || saved.maxTemp != pause) throw mismatch();
+        return saved;
+    }
+
+    private static void checkTemperature(State current, int pause) throws IOException {
         int shutdown = current.number("shutdown_temp");
         if (shutdown > 0 && pause >= shutdown) {
             throw new IOException("暂停温度须低于 ACC 的关机温度 " + shutdown + "°C。");
         }
-        // ACC uses an optional r to override resume_capacity. Preserve this existing policy.
-        String value = resume + (current.resumeOverridesCapacity ? "r" : "");
-        State saved = write("resume_temp=" + value + " max_temp=" + pause);
-        if (!value.equals(saved.fields.get("resume_temp")) || saved.maxTemp != pause) throw mismatch();
+    }
+
+    static synchronized State applyProfile(CareProfile profile) throws Exception {
+        profile.validate();
+        State current = read();
+        checkCapacity(current, profile.lower);
+        checkTemperature(current, profile.pause);
+        String temperature = profile.resume + (current.resumeOverridesCapacity ? "r" : "");
+        State saved = write("resume_capacity=" + profile.lower + " pause_capacity=" + profile.upper
+                + " resume_temp=" + temperature + " max_temp=" + profile.pause);
+        if (saved.lower != profile.lower || saved.upper != profile.upper || saved.maxTemp != profile.pause
+                || !temperature.equals(saved.fields.get("resume_temp"))) throw mismatch();
         return saved;
     }
 

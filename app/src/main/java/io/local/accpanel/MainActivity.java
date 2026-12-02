@@ -37,7 +37,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public final class MainActivity extends Activity implements BatteryView.Actions {
-    private static final int READ = 0, CAPACITY = 1, TEMPERATURE = 2, CABLE_HOLD = 3, READ_PHASE = 4, MANUAL_RESUME = 5, START_DAEMON = 6, SCHEDULE = 7;
+    private static final int READ = 0, CAPACITY = 1, TEMPERATURE = 2, CABLE_HOLD = 3, READ_PHASE = 4, MANUAL_RESUME = 5, START_DAEMON = 6, SCHEDULE = 7, PROFILE = 8;
     private static final long SAMPLE_INTERVAL_MS = 10_000;
     private static final long CONTROL_REFRESH_MS = 60_000;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -116,7 +116,9 @@ public final class MainActivity extends Activity implements BatteryView.Actions 
         float t = Float.NaN, ma = Float.NaN;
         plugged = -1;
         chargeStatus = BatteryManager.BATTERY_STATUS_UNKNOWN;
-        if (b != null) {
+        boolean present = b != null && b.getBooleanExtra(BatteryManager.EXTRA_PRESENT, true);
+        if (b != null) plugged = b.getIntExtra(BatteryManager.EXTRA_PLUGGED, -1);
+        if (present) {
             int raw = b.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
             int scale = b.getIntExtra(BatteryManager.EXTRA_SCALE, 0);
             if (raw >= 0 && scale > 0 && raw <= scale) level = Math.round(100f * raw / scale);
@@ -124,10 +126,9 @@ public final class MainActivity extends Activity implements BatteryView.Actions 
                 t = b.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) / 10f;
             mv = b.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0);
             chargeStatus = b.getIntExtra(BatteryManager.EXTRA_STATUS, BatteryManager.BATTERY_STATUS_UNKNOWN);
-            plugged = b.getIntExtra(BatteryManager.EXTRA_PLUGGED, -1);
             health = condition(b.getIntExtra(BatteryManager.EXTRA_HEALTH, 0));
         } else health = "未知";
-        if (battery != null) {
+        if (present && battery != null) {
             int ua = battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW);
             if (ua != Integer.MIN_VALUE) ma = ua / 1000f;
         }
@@ -208,7 +209,7 @@ public final class MainActivity extends Activity implements BatteryView.Actions 
             return "上次驱动温度已达到 " + state.maxTemp + "°C 暂停线。恢复温度设为 " + state.resumeTemp + "°C。";
         if (state.driverTempTenths == null && cellTemperature >= state.maxTemp)
             return "Android 温度读数已达到 " + state.maxTemp + "°C，ACC 温度传感器读数未知。";
-        if (state.upper > 100 || state.lower > 100) return "ACC 正在使用电压阈值。";
+        if (state.upper > 100 || state.lower > 100) return "ACC 现有阈值为 " + state.capacityRange() + "。";
         if (plugged == 0) return "正在使用电池。上限为 " + state.upper + "%，恢复电量设为 " + state.lower + "%。";
         if (plugged > 0 && batteryLevel >= state.upper && chargeStatus == BatteryManager.BATTERY_STATUS_CHARGING)
             return "Android 电量已达到 " + state.upper + "% 且仍报告充电中。";
@@ -229,8 +230,7 @@ public final class MainActivity extends Activity implements BatteryView.Actions 
                 + "\n状态、温度和电流来自 Android。功率取上报电流与电压乘积的绝对值，双电芯的传感器口径可能与整包不同。适配器输入功率未知。健康状态为系统分类。";
         if (state != null) {
             driver = "ACC " + state.version + " · 守护进程" + state.daemon;
-            String unit = state.upper > 100 ? " mV" : "%";
-            settings = "设备设置   " + state.lower + "–" + state.upper + unit + "  ·  "
+            settings = "设备设置   " + state.capacityRange() + "  ·  "
                     + state.resumeTemp + "–" + state.maxTemp + " °C";
             if (!canWrite()) settings += "\n此配置仅供查看。请检查 ACC 守护进程及控制单位。";
             String usb = state.usbOnline == null ? "未知" : state.usbOnline == 1 ? "在线" : "离线";
@@ -414,6 +414,10 @@ public final class MainActivity extends Activity implements BatteryView.Actions 
     }
 
     private void run(int action, int first, int second, long at) {
+        run(action, first, second, at, null);
+    }
+
+    private void run(int action, int first, int second, long at, CareProfile profile) {
         boolean passive = action == READ_PHASE;
         boolean reading = action == READ || passive;
         boolean removingHoldOrOverride = first == 0 && (action == CABLE_HOLD || action == MANUAL_RESUME);
@@ -430,6 +434,7 @@ public final class MainActivity extends Activity implements BatteryView.Actions 
                 AccBackend.State result;
                 if (action == CAPACITY) result = AccBackend.apply(first, second);
                 else if (action == TEMPERATURE) result = AccBackend.applyTemperature(first, second);
+                else if (action == PROFILE) result = AccBackend.applyProfile(profile);
                 else if (action == CABLE_HOLD) result = AccBackend.setCableHold(first == 1, readHoldPlugin(), second == 1);
                 else if (action == MANUAL_RESUME) result = AccBackend.setManualResume(first == 1, readHoldPlugin());
                 else if (action == START_DAEMON) result = AccBackend.startDaemon();
@@ -449,9 +454,9 @@ public final class MainActivity extends Activity implements BatteryView.Actions 
                     state = result;
                     lastControlRead = SystemClock.elapsedRealtime();
                     checked = new SimpleDateFormat("HH:mm:ss", Locale.ROOT).format(new Date(result.snapshotMillis));
-                    if (previous == null || action == CAPACITY || previous.lower != result.lower || previous.upper != result.upper)
+                    if (previous == null || action == CAPACITY || action == PROFILE || previous.lower != result.lower || previous.upper != result.upper)
                         ui.setThresholds(result.lower, result.upper);
-                    if (previous == null || action == TEMPERATURE || previous.resumeTemp != result.resumeTemp || previous.maxTemp != result.maxTemp)
+                    if (previous == null || action == TEMPERATURE || action == PROFILE || previous.resumeTemp != result.resumeTemp || previous.maxTemp != result.maxTemp)
                         ui.setTemperatures(result.resumeTemp, result.maxTemp);
                     if (!reading) Toast.makeText(this, action == START_DAEMON ? "已读回 ACC 正在运行"
                             : "已从 ACC 读回并核对新设置", Toast.LENGTH_SHORT).show();
@@ -472,6 +477,19 @@ public final class MainActivity extends Activity implements BatteryView.Actions 
                 });
             }
         });
+    }
+
+    @Override public void profiles() {
+        CareProfiles.open(this, state, canWrite() && !busy, profile -> run(PROFILE, 0, 0, 0, profile));
+    }
+
+    @Override public void advanced() {
+        if (state == null) {
+            Toast.makeText(this, "请先刷新并读到 ACC 配置。", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        CareDialog dialog = new CareDialog(this).setTitle("ACC 高级诊断");
+        dialog.setMessage("读取于 " + checked + "\n" + state.advancedReport()).setPositiveButton("关闭", null).show();
     }
 
     @Override public void bundledAcc() {

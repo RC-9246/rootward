@@ -33,6 +33,37 @@ public final class AccReadbackTest {
         require("运行中".equals(AccBackend.startDaemon().daemon));
         require("运行中".equals(AccBackend.startDaemon().daemon));
         require(Files.readAllLines(fixture.resolve("started")).size() == 1);
+        CareProfile daily = new CareProfile(50, 75, 35, 40);
+        require(daily.encode().equals(CareProfile.decode(daily.encode()).encode()));
+        require(CareProfile.decode("75,50,35,40") == null);
+        require(CareProfile.decode("50,75,40,40") == null);
+        require(CareProfile.decode("0,99,10,88") == null);
+        require("%".equals(AccBackend.State.capacityUnit(100)));
+        require(AccBackend.State.capacityUnit(101).startsWith("%"));
+        require(AccBackend.State.capacityUnit(3000).startsWith("%"));
+        require(" mV".equals(AccBackend.State.capacityUnit(3001)));
+        String report = AccBackend.read().advancedReport();
+        for (String expected : new String[]{"1250 mA", "4100 mV", "4050 mV", "55 秒", "优先非空闲开关", "未设置", "未上报"})
+            require(report.contains(expected));
+        Path cfg = fixture.resolve("configuration");
+        String data = new String(Files.readAllBytes(cfg), StandardCharsets.UTF_8).replace("resume_temp=40", "resume_temp=40r");
+        Files.write(cfg, data.getBytes(StandardCharsets.UTF_8));
+        AccBackend.State saved = AccBackend.applyProfile(daily);
+        require(saved.lower == 50 && saved.upper == 75 && saved.resumeTemp == 35 && saved.maxTemp == 40 && saved.resumeOverridesCapacity);
+        Path writes = fixture.resolve("settings-written");
+        require(Files.readAllLines(writes).size() == 1);
+        try {
+            AccBackend.applyProfile(new CareProfile(5, 75, 35, 40));
+            throw new AssertionError("Accepted overlap with shutdown capacity");
+        } catch (IOException expected) { require(expected.getMessage().contains("关机阈值")); }
+        require(Files.readAllLines(writes).size() == 1);
+        Files.createFile(fixture.resolve("mismatch"));
+        try {
+            AccBackend.applyProfile(new CareProfile(45, 55, 35, 38));
+            throw new AssertionError("Accepted unconfirmed values");
+        } catch (IOException expected) { require(expected.getMessage().contains("回读值")); }
+        require(Files.readAllLines(writes).size() == 2);
+        System.out.println("PASS: advanced readout, profile validation, single ACC write, four-field readback, thermal suffix and mismatch");
         Files.write(fixture.resolve("daemon"), "11\n".getBytes(StandardCharsets.UTF_8));
         try {
             AccBackend.startDaemon();

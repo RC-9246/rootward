@@ -1,0 +1,133 @@
+blueprint:
+  name: 归根 · 充电器持续低功率后断电
+  description: >-
+    用独占充电器插座的瓦特传感器识别一次高功率充电，再在连续低功率后关闭该插座。
+    Home Assistant 和插座在本地运行即可。选择定期上报功率的插座，先按实际墙端功率设定阈值。
+    重新通电由使用者或独立控制器决定。
+  domain: automation
+  homeassistant:
+    min_version: 2024.11.3
+  input:
+    outlet:
+      name: 充电器专用开关
+      selector:
+        entity:
+          filter:
+            - domain: switch
+    meter:
+      name: 同一插座的功率传感器
+      description: 选择单位为 W、持续上报当前功率的传感器。
+      selector:
+        entity:
+          filter:
+            - domain: sensor
+              device_class: power
+    active_watts:
+      name: 确认充电的高功率
+      description: 上报功率达到此值时开始识别本轮。必须高于停充阈值。
+      default: 6
+      selector:
+        number:
+          min: 0.1
+          max: 500
+          step: 0.1
+          unit_of_measurement: W
+          mode: box
+    idle_watts:
+      name: 停充的低功率
+      description: 功率须降至此值或以下，并在保持时间内持续低于或等于它。
+      default: 2
+      selector:
+        number:
+          min: 0
+          max: 499
+          step: 0.1
+          unit_of_measurement: W
+          mode: box
+    hold_seconds:
+      name: 低功率保持时间
+      description: 最终判定还需近半个窗口（最长 90 秒）收到过功率上报。
+      default: 600
+      selector:
+        number:
+          min: 2
+          max: 86400
+          step: 1
+          unit_of_measurement: s
+          mode: box
+
+mode: restart
+variables:
+  outlet: !input outlet
+  meter: !input meter
+  active: !input active_watts
+  idle: !input idle_watts
+  seconds: !input hold_seconds
+
+triggers:
+  - trigger: state
+    entity_id: !input meter
+    id: reading
+  - trigger: state
+    entity_id: !input outlet
+    from: "on"
+    id: disconnected
+  - trigger: homeassistant
+    event: start
+    id: startup
+  - trigger: event
+    event_type: automation_reloaded
+    id: reload
+
+# A restart-mode automation restarts only when its top-level conditions pass.
+# Low and intermediate samples must leave the existing wait running.
+conditions:
+  - condition: template
+    value_template: >-
+      {% if trigger is not defined or trigger.id != 'reading' or trigger.to_state is none %}
+        true
+      {% else %}
+        {% set r = trigger.to_state %}
+        {{ r.attributes.get('unit_of_measurement') != 'W' or r.attributes.get('restored', false)
+           or not is_number(r.state) or r.state | float(-1) < 0
+           or r.state | float(-1) >= active | float }}
+      {% endif %}
+
+actions:
+  - alias: 仅从插座通电期间的新高功率观测开始
+    condition: template
+    value_template: >-
+      {% if trigger is not defined or trigger.id != 'reading' or trigger.to_state is none
+            or trigger.from_state is none %}
+        false
+      {% else %}
+        {% set r = trigger.to_state %}
+        {{ is_state(outlet, 'on') and active | float > idle | float >= 0
+           and seconds | float >= 2 and r.attributes.get('unit_of_measurement') == 'W'
+           and not r.attributes.get('restored', false) and is_number(r.state)
+           and r.state | float(-1) >= active | float }}
+      {% endif %}
+  - variables:
+      on_since: "{{ as_timestamp(states[outlet].last_changed) }}"
+  - alias: 等待连续低功率，回升会重新计时
+    wait_for_trigger:
+      - trigger: template
+        value_template: >-
+          {{ is_state(outlet, 'on') and state_attr(meter, 'unit_of_measurement') == 'W'
+             and not state_attr(meter, 'restored') and is_number(states(meter))
+             and 0 <= states(meter) | float(-1) <= idle | float }}
+        for:
+          seconds: !input hold_seconds
+  - alias: 在下发断电前复核插座、单位、功率及最后上报时间
+    condition: template
+    value_template: >-
+      {% set r = states[meter] %}
+      {{ r is not none and is_state(outlet, 'on')
+         and as_timestamp(states[outlet].last_changed) == on_since
+         and r.attributes.get('unit_of_measurement') == 'W' and not r.attributes.get('restored', false)
+         and is_number(r.state) and 0 <= r.state | float(-1) <= idle | float
+         and 0 <= as_timestamp(now()) - as_timestamp(r.last_reported) <= [seconds | float / 2, 90] | min }}
+  - alias: 关闭专用充电插座
+    action: switch.turn_off
+    target:
+      entity_id: !input outlet

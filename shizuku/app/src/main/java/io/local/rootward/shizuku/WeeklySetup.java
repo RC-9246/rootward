@@ -22,7 +22,7 @@ final class WeeklySetup {
         BoostPlan.clear(edit);
         a.getSystemService(android.app.NotificationManager.class).cancel(BoostPlan.NOTICE);
       }
-      WeeklyPlan.disable(edit).apply();
+      WeeklyPlan.disableWeekly(edit).apply();
       refresh.run();
     });
     AlertDialog dialog = builder.show();

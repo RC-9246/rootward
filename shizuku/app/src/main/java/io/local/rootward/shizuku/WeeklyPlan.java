@@ -35,6 +35,10 @@ final class WeeklyPlan {
   }
 
   static SharedPreferences.Editor disable(SharedPreferences.Editor edit) {
+    return disableWeekly(edit).remove(DeparturePlan.MASK);
+  }
+
+  static SharedPreferences.Editor disableWeekly(SharedPreferences.Editor edit) {
     return edit.remove(DAYS).remove("weeklyMinutes").remove("weeklyZone").remove("weeklySavedAt");
   }
 

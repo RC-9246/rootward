@@ -26,7 +26,7 @@ public final class MainActivity extends Activity {
   private TextView level, state, metrics, limits, summary, phase, shizStatus, hardwareStatus;
   private Button watch, reminderSettings, shizAction, pauseDriver, resumeDriver;
   private Switch manual, cruise;
-  private Button appointment, weekly;
+  private Button appointment, weekly, departure;
   private TextView appointmentDetail;
   private EditText[] thresholdDraft;
   private Graph graph;
@@ -134,6 +134,10 @@ public final class MainActivity extends Activity {
       refreshWatch();
       render();
     }));
+    departure = btn(control, "按出发时间补电", v -> DepartureSetup.open(this, prefs, () -> {
+      refreshWatch();
+      render();
+    }));
     watch = btn(control, "开始记录与提醒", v -> toggleWatch());
     reminderSettings = btn(control, "打开提醒通知设置", v -> openReminderSettings());
     btn(control, "设置电量与温度阈值", v -> configure(null));
@@ -181,6 +185,7 @@ public final class MainActivity extends Activity {
     LinearLayout history = card(root, "本机记录", surface);
     summary = text(history, "", 15, ink, false);
     btn(history, "查看养护历史与接电记录", v -> historyReport());
+    btn(history, "查看单段电池曲线", v -> SessionHistory.open(this));
     btn(history, "查看策略与执行记录", v -> CareEvents.show(this, Long.MAX_VALUE));
     btn(history, "用量与容量分析", v -> batteryAnalysis());
     text(history, "最近 1 小时电量 · 0–100%", 13, ink, false);
@@ -216,8 +221,22 @@ public final class MainActivity extends Activity {
     render();
     String[] restoredThresholds = b == null ? null : b.getStringArray("thresholdDraft");
     if (restoredThresholds != null && restoredThresholds.length == 3) configure(restoredThresholds);
+    if (b == null) handleTile(getIntent());
     if (b == null && "io.local.rootward.shizuku.OPEN_OUTLET".equals(getIntent().getAction()))
       OutletDialog.show(this, this::refreshWatch);
+  }
+
+  @Override
+  protected void onNewIntent(Intent intent) {
+    super.onNewIntent(intent);
+    setIntent(intent);
+    handleTile(intent);
+  }
+
+  private void handleTile(Intent intent) {
+    if (!CareTile.OPEN.equals(intent.getAction())) return;
+    if (prefs.getBoolean("watch", false)) departure.performClick();
+    else msg("开始记录后可设置补电计划");
   }
 
   @Override
@@ -333,7 +352,7 @@ public final class MainActivity extends Activity {
     else controlHint = "开关可重新安排上限提醒，实际充电由系统决定。";
     BoostWindow.Stage planStage = BoostPlan.stage(prefs, System.currentTimeMillis(), p, r == null ? -1 : r.level);
     String waiting = planStage == BoostWindow.Stage.OPEN
-        ? "预约窗口内按原上限 " + hi + "% 和温控处理。"
+        ? "预约窗口内按目标 " + BoostPlan.target(prefs) + "% 和温控处理。"
         : "已到上限，记录回落至 " + lo + "%。";
     phase.setText(
         (on
@@ -357,10 +376,11 @@ public final class MainActivity extends Activity {
     long at = BoostPlan.start(prefs);
     weekly.setText(WeeklyPlan.days(prefs) == 0 ? "每周补电计划" : "每周补电 · " + WeeklyPlan.describe(prefs));
     weekly.setEnabled(on);
+    departure.setEnabled(on);
     appointment.setText(at == 0 ? "预约单次补电" : "取消本轮预约");
     appointment.setEnabled(at != 0 || BoostSetup.eligible(prefs, r));
     appointmentDetail.setText(at == 0 ? "等待下限时可预约今天或明天提前补电，仍遵守原上限与温控。"
-        : "预约窗口　" + BoostPlan.window(at) + "。手动提前一轮会替换预约。");
+        : "预约窗口　" + BoostPlan.window(prefs) + "，目标 " + BoostPlan.target(prefs) + "%。手动提前一轮会替换预约。");
     renderHardware();
     long now = SystemClock.elapsedRealtime();
     if (now - lastChartRefresh >= 60000 || hi != chartUpper || hot != chartHeat) {
@@ -478,17 +498,10 @@ public final class MainActivity extends Activity {
             boolean hot =
                 HardwareCruise.hot(
                     prefs.getBoolean("thermal", false), live.temp, prefs.getInt("heat", 40)) || live.healthHold(prefs);
-            boolean planned =
-                BoostWindow.permits(
-                    BoostPlan.stage(prefs, live.time, phase, live.level),
-                    live.level,
-                    lo,
-                    hi,
-                    live.temp,
-                    hot);
+            boolean planned = BoostPlan.permits(prefs, live.time, phase, live.level, live.temp, hot);
             boolean held =
                 hot || live.temp == Integer.MIN_VALUE || (phase == ChargePhase.WAIT && !planned);
-            eta = report.pace.describe(live.time, live.level, live.plug, live.status, lo, hi, held);
+            eta = report.pace.describe(live.time, live.level, live.plug, live.status, lo, planned ? BoostPlan.target(prefs) : hi, held);
             if (planned && live.plug > 0) eta += " 预约窗口结束后将恢复原策略。";
           }
           String message = "按当前速率估算\n" + eta + "\n\n" + report.describe();

@@ -1,6 +1,6 @@
 # 归根 · Shizuku | Rootward
 
-无需 root 的 Android 电池养护工具。支持 Android 7.0 及以上，界面使用中文，包名为 `io.local.rootward.shizuku`，可与归根 ACC 版并存。[下载签名 APK](https://raw.githubusercontent.com/RC-9246/rootward/downloads/v1.9/Rootward-Shizuku-1.6.apk)
+无需 root 的 Android 电池养护工具。支持 Android 7.0 及以上，界面使用中文，包名为 `io.local.rootward.shizuku`，可与归根 ACC 版并存。[下载签名 APK](https://raw.githubusercontent.com/RC-9246/rootward/downloads/v2.0/Rootward-Shizuku-1.7.apk)
 
 | 手机和外设条件 | 可以使用的功能 |
 | --- | --- |
@@ -36,7 +36,7 @@
 
 ### 按出发时间补电
 
-周一可以设为 07:30 出发、目标 85%，周六另设为 09:00、目标 95%。可选固定提前量，也可用本机近 30 天分电量段的充电速度估算开始时间。样本不足时使用当天填写的提前量。可跳过下次，错过出发时间即结束。当晚临时要出门，可以单独确认一次目标和截止时间。达到目标、取消或超时后恢复原养护区间。默认七天均关闭。[设置方法与估算条件](../docs/departure-plans.md)
+周一可以设为 07:30 出发、目标 85%，周六另设为 09:00、目标 95%。可选固定提前量，也可用本机近 30 天分电量段的充电速度估算开始时间。样本不足时使用当天填写的提前量。点已设置的星期再选「查看预计开始时间」，能看见这次采用的是历史速度、固定提前量还是样本不足时的备用值。可跳过下次；如果误点，可在该次出发前撤销最近一次跳过。错过出发时间即结束。当晚临时要出门，可以单独确认一次目标和截止时间。达到目标、取消或超时后恢复原养护区间。默认七天均关闭。[设置方法与估算条件](../docs/departure-plans.md)
 
 ## 养护方案、桌面组件和快捷磁贴
 
@@ -71,6 +71,8 @@
 ### 在 App 内查看单段电池曲线
 
 打开「本机记录 → 查看单段电池曲线」，可按接电或离电筛选，点选一段后切换电量、温度和电池端净电流。点图或移动下方的采样点滑块，可看该时刻的时间和系统充电状态。缺失的读数留空，中断采样、回拨时钟或更换电源会另起一段，较长的记录可按页浏览。
+
+在同一页面点「比较两段记录」，分别挑选第一段、第二段，两次选择之间可以翻页或更换筛选条件。结果会列出两段的电源、起止时刻、电量范围、峰温、平均电池净电流和净功率，以及可交互和非交互时段的电量变化速度。每种平均值各有自己的有效覆盖时间。手机宽度或字号不足时，上下排列以便阅读。可更换任意一段或退出比较。
 
 ### 离线查看单段充放电曲线
 
@@ -116,7 +118,7 @@
 
 原生上下限由系统驱动解释，有些驱动仅在自定义充电模式下执行这些值。退出应用后设置可能继续保留。插拔时如何复充、是否包含边界值以及重启后是否保留设置取决于驱动。「撤销上一次修改」会将最近一次由归根成功更改的端点恢复为原值。记录保存在本机，退出并重新打开应用后仍可用。撤销前会再次核对电池身份、启动周期、写权限和两端实际值，完成后读回上下限。若期间更换电池、系统改过区间、写入回执不明或驱动联动修改另一端，界面会说明原因并显示记录中的原值。已开启前台硬件巡航时仍可查看这些值，需关闭巡航后手动修改。手动恢复系统自动充电后，驱动自身的阈值仍然有效。[Android 通用内核的 power_supply ABI](https://android.googlesource.com/kernel/common/+/android-mainline/Documentation/ABI/testing/sysfs-class-power#356)
 
-[1.6 测试结果](../docs/strong-release.md) · [上一版五轮回归](../docs/five-round-audit.md) · [同类工具和原厂功能逐项对照](../docs/capability-review.md) · [Android 版本与界面验证范围](../docs/android-compatibility.md)
+[1.7 测试结果](../docs/trip-and-comparison.md) · [1.6 测试结果](../docs/strong-release.md) · [上一版五轮回归](../docs/five-round-audit.md) · [同类工具和原厂功能逐项对照](../docs/capability-review.md) · [Android 版本与界面验证范围](../docs/android-compatibility.md)
 
 ## 从源码构建
 
@@ -127,7 +129,7 @@
 ./build.sh
 ```
 
-构建过程从 Maven Central 和 Google Maven 下载固定版本的依赖并验证 SHA-256，然后签名及校验 `build/Rootward-Shizuku-1.6.apk`。默认与 ACC 版共用仓库外的 `signing/` 目录，可用 `ACC_SIGNING_DIR` 设置其他私有目录。自行构建的更新包需复用同一签名密钥。
+构建过程从 Maven Central 和 Google Maven 下载固定版本的依赖并验证 SHA-256，然后签名及校验 `build/Rootward-Shizuku-1.7.apk`。默认与 ACC 版共用仓库外的 `signing/` 目录，可用 `ACC_SIGNING_DIR` 设置其他私有目录。自行构建的更新包需复用同一签名密钥。
 
 Android 7 使用系统的传统通知。Android 8 起，若单独关闭电量与温度提醒渠道，归根会提示并提供对应的系统设置入口。
 

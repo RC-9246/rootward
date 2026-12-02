@@ -11,7 +11,9 @@ dir="$fixture/data/rootward-hold"; plugin="$fixture/data/plugins/rootward-hold.s
 chmod 700 "$dir" "$fixture/data" "$fixture/data/plugins"
 printf 'io.local.accpanel/cable-hold/v1\n' > "$dir/owner"
 printf '60\n' > "$fixture/hardware/battery/capacity"
-printf 'battCapacity=battery/capacity\n' > "$fixture/runtime/.batt-interface.sh"
+printf 'battCapacity=battery/capacity\nbattStatus=battery/status\ntemp=battery/temp\n' > "$fixture/runtime/.batt-interface.sh"
+printf '330\n' > "$fixture/hardware/battery/temp"
+printf 'Good\n' > "$fixture/hardware/battery/health"
 printf '/data/adb/vr25/acc/accd.sh\000' > "$fixture/cmdline"
 printf '%s\n' "$$" > "$fixture/runtime/acc.lock"
 old_stamp=${3:-loaded-pid}
@@ -23,7 +25,7 @@ stat() {
   case "$2" in
     %u) echo 0;;
     %u:%a) printf '0:%s\n' "$(command stat -c %a "$3")";;
-    %u:%g:%a) printf '0:0:%s\n' "$(command stat -c %a "$3")";;
+    %u:%g:%a) shift 2; for file do printf '0:0:%s\n' "$(command stat -c %a "$file")"; done;;
     *) command stat "$@";;
   esac
 }
@@ -45,16 +47,34 @@ test_acc() {
   case "$1 ${2-}" in
     '-v ') echo 'v2023.10.16 (202310160)';;
     '-D ') return 0;;
-    '-sp '*) printf 'resume_capacity=50\npause_capacity=75\nresume_temp=45\n';;
+    '-sp '*) printf 'resume_capacity=50\npause_capacity=75\nresume_temp=45\nmax_temp=50\n';;
     '-D restart')
       echo restart >> "$fixture/restarts"
       if cmp -s "$plugin" "$old"; then return 0; fi
       [ ! -f "$fixture/fail-upgrade" ] || return 1
-      echo "$$" > "$dir/loaded-v3-pid"; chmod 600 "$dir/loaded-v3-pid";;
+      echo "$$" > "$dir/loaded-v4-pid"; chmod 600 "$dir/loaded-v4-pid";;
     *) return 2;;
   esac
 }
 daemon_code=0
+# v1.9 could have a pending ordinary one-shot or ordinary schedule. Reading or
+# attempting a failed upgrade must not consume either kind of authorization.
+if [ "$old_stamp" = loaded-v3-pid ]; then
+  marker="$dir/plan-$(($(date +%s)+1200))-50-75.old"
+  touch "$marker"
+  (. "$commands/snapshot") | grep -Eq '^@scheduled_at=[0-9]{10}$'
+  touch "$fixture/fail-upgrade"
+  if (. "$commands/trip" >/dev/null); then exit 1; fi
+  [ -f "$marker" ] && cmp "$old" "$plugin"
+  rm "$fixture/fail-upgrade"
+  echo 75 > "$dir/resume-once"
+  (. "$commands/snapshot") | grep -qx '@manual_resume=true'
+  if (. "$commands/trip" >/dev/null); then exit 1; fi
+  [ -f "$marker" ] && [ "$(cat "$dir/resume-once")" = 75 ] && [ -f "$dir/holding" ]
+  (. "$commands/cancel"); (. "$commands/cancelSchedule")
+  # Restore the published baseline to exercise the later successful migration.
+  cp "$old" "$plugin"; rm -f "$dir/loaded-v4-pid"
+fi
 # No writes or migration on plain reads, and reject a tampered plugin.
 (. "$commands/snapshot") | grep -qx '@hold_loaded=true'
 echo unknown >> "$plugin"
@@ -80,8 +100,67 @@ if cmp -s "$old" "$plugin"; then exit 1; fi
 if (. "$commands/schedule" >/dev/null); then exit 1; fi
 (. "$commands/cancelSchedule")
 (. "$commands/snapshot") | grep -qx '@scheduled_at=0'
+(. "$commands/tripBase")
+(. "$commands/snapshot") | grep -qx '@trip_target=75'
+(. "$commands/cancelTrip")
+(. "$commands/tripFull")
+(. "$commands/snapshot") | grep -qx '@trip_target=100'
+(. "$commands/cancelTrip")
+if (. "$commands/tripLow" >/dev/null); then exit 1; fi
+for bad in 0 unknown 500; do
+  echo "$bad" > "$fixture/hardware/battery/temp"
+  if (. "$commands/trip" >/dev/null); then exit 1; fi
+done
+echo 330 > "$fixture/hardware/battery/temp"
+echo Overheat > "$fixture/hardware/battery/health"
+if (. "$commands/trip" >/dev/null); then exit 1; fi
+echo Good > "$fixture/hardware/battery/health"
+echo 90 > "$fixture/hardware/battery/capacity"
+if (. "$commands/trip" >/dev/null); then exit 1; fi
+echo 60 > "$fixture/hardware/battery/capacity"
+(. "$commands/trip")
+(. "$commands/snapshot") | grep -qx '@trip_target=90'
+(. "$commands/snapshot") | grep -Eq '^@trip_until=[0-9]{10}$'
+(
+  set -- "$dir"/trip.*
+  chmod 644 "$1/request"
+  (. "$commands/snapshot") | grep -qx '@trip_target=0'
+  chmod 600 "$1/request"
+  chmod 755 "$1"
+  (. "$commands/snapshot") | grep -qx '@trip_target=0'
+  chmod 700 "$1"
+  mkdir "$dir/trip.foreign-owned"  # never mistake an unknown directory for a grant.
+  (. "$commands/snapshot") | grep -qx '@trip_target=0'
+  rmdir "$dir/trip.foreign-owned"
+)
+for conflict in resume schedule trip; do
+  if (. "$commands/$conflict" >/dev/null); then exit 1; fi
+done
+# A daemon blocked inside wait_plug can leave an expired well-formed record.
+# Plain read leaves it in place. The next explicit grant safely replaces it.
+(
+  set -- "$dir"/trip.*; previous=$1
+  now=$(date +%s)
+  echo "$((now-2000)) $((now-200)) 50 75 90 1" > "$previous/request"
+  (. "$commands/snapshot") | grep -qx '@trip_target=0'
+  [ -d "$previous" ]
+  (. "$commands/trip")
+  [ ! -e "$previous" ]
+  (. "$commands/snapshot") | grep -qx '@trip_target=90'
+)
+(. "$commands/cancelTrip")
+(. "$commands/snapshot") | grep -qx '@trip_target=0'
+[ -f "$dir/holding" ]
+rm "$dir/holding"
+(. "$commands/trip")  # granting during the normal filling phase is supported.
+(. "$commands/cancelTrip")
+[ ! -f "$dir/holding" ]
+touch "$dir/holding"
+echo 'PASS: independent trip authorization, bounds, sensors, conflicts, both phases, cancellation and persisted readback'
 rm "$dir/enabled"
 if (. "$commands/resume" >/dev/null); then exit 1; fi
+[ ! -e "$dir/enabled" ]
+if (. "$commands/trip" >/dev/null); then exit 1; fi
 [ ! -e "$dir/enabled" ]
 if [ "$(id -u)" = 0 ]; then
   # Fresh installation uses a real hard link. Recent SELinux policies allow

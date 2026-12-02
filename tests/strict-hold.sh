@@ -56,7 +56,7 @@ if [ -n "${3:-}" ]; then
   done
 fi
 hold="$dataDir/rootward-hold/holding"
-loaded="$dataDir/rootward-hold/loaded-v3-pid"
+loaded="$dataDir/rootward-hold/loaded-v4-pid"
 # Guard against ACC CLI, an unrelated process and a different module revision.
 (unset -f _ge_pause_cap; . "$plugin"; no_ command -v rootward_original_pause)
 echo 111111 > "$TMPDIR/acc.lock"
@@ -92,7 +92,7 @@ _le_resume_cap() { [ "$(cat "$battCapacity")" -le "${capacity[2]}" ]; }
 . "$1"
 isAccd=true
 src_cfg
-[ "$(cat "$dataDir/rootward-hold/loaded-v3-pid")" = "$$" ]
+[ "$(cat "$dataDir/rootward-hold/loaded-v4-pid")" = "$$" ]
 if _ge_pause_cap; then [ "$3" = holding ]; else [ "$3" = open ]; fi
 [ "$offMid" = false ]
 ' restart "$plugin" "$scratch" "$1" "${2:-}"

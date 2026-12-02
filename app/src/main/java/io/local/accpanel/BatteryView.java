@@ -39,6 +39,7 @@ public final class BatteryView {
         void toggleManualResume();
         void startDaemon();
         void schedule();
+        void trip();
     }
 
     public final View root;
@@ -59,7 +60,8 @@ public final class BatteryView {
     private Switch manualResumeSwitch;
     private TextView manualResumeHint;
     private Button schedule;
-    private TextView scheduleHint;
+    private TextView scheduleHint, tripHint;
+    private Button tripButton;
     private String latestTemp = "—";
     private View dashboardPage, controlsPage;
     private ScrollView shortWindowScroll;
@@ -379,6 +381,12 @@ public final class BatteryView {
         panel.addView(schedule, block());
         scheduleHint = label("", 14, quiet, false);
         panel.addView(scheduleHint, block());
+        gap(panel, 12);
+        tripButton = actionButton("设置一次出行目标", washed, accent);
+        tripButton.setOnClickListener(v -> actions.trip());
+        panel.addView(tripButton, block());
+        tripHint = label("", 14, quiet, false);
+        panel.addView(tripHint, block());
         body.addView(panel, block());
 
         gap(body, 12);
@@ -686,6 +694,18 @@ public final class BatteryView {
         else if (holding) hint = "提前补到原上限 " + deviceUpper + "%，全程沿用 ACC 温控。";
         else hint = "当前已允许向上充电，无需提前补电。";
         manualResumeHint.setText(hint);
+    }
+
+    void setTrip(boolean active, String status, boolean available) {
+        tripButton.setText(active ? "取消本次出行目标" : "设置一次出行目标");
+        tripButton.setEnabled(!working && (active || available));
+        tripHint.setText(status);
+        if (active) {
+            manualResumeSwitch.setEnabled(false);
+            manualResumeHint.setText("结束本次出行目标后，可使用普通的提前补电。");
+            schedule.setEnabled(false);
+            scheduleHint.setText("结束本次出行目标后，可预约按常规上限补电。");
+        }
     }
 
     private class Meter extends View {

@@ -15,6 +15,17 @@ public class ManualCommands {
         save(target.resolve("cancel"), StrictHold.manualCommand(false, null));
         save(target.resolve("schedule"), StrictHold.scheduleCommand(System.currentTimeMillis()/1000 + 1800, plugin));
         save(target.resolve("cancelSchedule"), StrictHold.scheduleCommand(0, null));
+        save(target.resolve("trip"), StrictHold.tripCommand(90, 30, plugin));
+        save(target.resolve("tripBase"), StrictHold.tripCommand(75, 10, plugin));
+        save(target.resolve("tripFull"), StrictHold.tripCommand(100, 360, plugin));
+        save(target.resolve("tripLow"), StrictHold.tripCommand(74, 10, plugin));
+        save(target.resolve("cancelTrip"), StrictHold.tripCommand(0, 0, null));
+        for (int[] bounds : new int[][] {{101, 30}, {0, 10}, {90, 9}, {90, 361}}) {
+            try {
+                StrictHold.tripCommand(bounds[0], bounds[1], plugin);
+                throw new AssertionError("unexpected grant for invalid target/minutes");
+            } catch (java.io.IOException expected) { }
+        }
         save(target.resolve("snapshot"), StrictHold.SNAPSHOT);
     }
     private static void save(Path target, String s) throws Exception {

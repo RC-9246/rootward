@@ -24,7 +24,7 @@ final class DeparturePlan {
 
   static void save(SharedPreferences p, int day, int minute, int target, int fallback, boolean learn,
       ZoneId zone) {
-    SharedPreferences.Editor e = p.edit();
+    SharedPreferences.Editor e = forgetUndo(p.edit(), day);
     if (p.getInt(OWNER, -1) == day) BoostPlan.clear(e);
     e.putInt(MASK, p.getInt(MASK, 0) | (1 << day)).putInt("departMinute" + day, minute)
         .putInt("departTarget" + day, target).putInt("departLead" + day, fallback)
@@ -33,7 +33,7 @@ final class DeparturePlan {
   }
 
   static void remove(SharedPreferences p, int day) {
-    SharedPreferences.Editor edit = p.edit();
+    SharedPreferences.Editor edit = forgetUndo(p.edit(), day);
     if (p.getInt(OWNER, -1) == day) BoostPlan.clear(edit);
     edit.putInt(MASK, p.getInt(MASK, 0) & ~(1 << day)).apply();
   }
@@ -46,6 +46,40 @@ final class DeparturePlan {
     } catch (DateTimeException unavailable) {
       return null;
     }
+  }
+
+  private static SharedPreferences.Editor forgetUndo(SharedPreferences.Editor edit, int day) {
+    return edit.remove("departUndoUntil" + day).remove("departUndoPrevious" + day);
+  }
+
+  static boolean skip(SharedPreferences p, int day, DepartureTiming displayed, long now) {
+    DepartureTiming current = next(p, day, now);
+    if (current == null || displayed == null || current.deadline != displayed.deadline) return false;
+    long previous = p.getLong("departUsed" + day, Long.MIN_VALUE);
+    p.edit().putLong("departUndoPrevious" + day, previous)
+        .putLong("departUndoUntil" + day, current.deadline)
+        .putLong("departUsed" + day, current.date).apply();
+    return true;
+  }
+
+  static long skippedUntil(SharedPreferences p, int day, long now) {
+    long until = p.getLong("departUndoUntil" + day, 0);
+    if (!exists(p, day) || until <= now) return 0;
+    try {
+      DepartureTiming missed = DepartureTiming.next(now, ZoneId.of(zone(p, day)), day, time(p, day),
+          p.getLong("departUndoPrevious" + day, Long.MIN_VALUE));
+      return missed != null && missed.deadline == until
+          && missed.date == p.getLong("departUsed" + day, Long.MIN_VALUE) ? until : 0;
+    } catch (DateTimeException unavailable) {
+      return 0;
+    }
+  }
+
+  static boolean undoSkip(SharedPreferences p, int day, long displayed, long now) {
+    if (displayed == 0 || skippedUntil(p, day, now) != displayed) return false;
+    long previous = p.getLong("departUndoPrevious" + day, Long.MIN_VALUE);
+    forgetUndo(p.edit(), day).putLong("departUsed" + day, previous).apply();
+    return true;
   }
 
   static boolean startNow(SharedPreferences p, long now, int goal, int minutes) {
@@ -70,9 +104,7 @@ final class DeparturePlan {
           || next.deadline - now > 6 * 60 * DepartureTiming.MINUTE) continue;
       int target = target(p, day);
       if (target < p.getInt("high", 75) || target > 100) continue;
-      long lead = learn(p, day) ? DeparturePace.lead(p, level, target, now) : 0;
-      if (lead == 0) lead = fallback(p, day) * DepartureTiming.MINUTE;
-      if (now < next.deadline - lead) continue;
+      if (now < next.deadline - estimate(p, day, level, now).advance) continue;
       if (earliest == null || next.deadline < earliest.deadline) {
         earliest = next;
         chosen = day;
@@ -80,13 +112,29 @@ final class DeparturePlan {
     }
     if (chosen < 0) return;
     int target = target(p, chosen);
-    SharedPreferences.Editor e = p.edit().putLong("departUsed" + chosen, earliest.date);
+    SharedPreferences.Editor e = forgetUndo(p.edit(), chosen).putLong("departUsed" + chosen, earliest.date);
     boolean activate = BoostPlan.start(p) == 0 && phase != ChargePhase.MANUAL && level < target;
     if (activate) {
       BoostPlan.saveTo(p, e, now).putLong(END, earliest.deadline)
           .putInt(TARGET, target).putInt(OWNER, chosen);
     }
     if (!e.commit() && activate) BoostPlan.clear(p.edit()).apply();
+  }
+
+  static final class Estimate {
+    final long advance;
+    final boolean fromSamples;
+
+    Estimate(long advance, boolean fromSamples) {
+      this.advance = advance;
+      this.fromSamples = fromSamples;
+    }
+  }
+
+  static Estimate estimate(SharedPreferences p, int day, int level, long now) {
+    long learned = learn(p, day) ? DeparturePace.lead(p, level, target(p, day), now) : 0;
+    return learned > 0 ? new Estimate(learned, true)
+        : new Estimate(fallback(p, day) * DepartureTiming.MINUTE, false);
   }
 
   private DeparturePlan() {}

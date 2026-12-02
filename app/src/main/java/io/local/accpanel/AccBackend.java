@@ -58,6 +58,9 @@ public final class AccBackend {
         /** Persisted permission to top up to the previously approved upper threshold once. */
         public final boolean manualResume;
         public final long scheduledAt;
+        /** A persisted, still time-valid trip authorization. holdLoaded reports daemon ownership separately. */
+        public final int tripTarget;
+        public final long tripUntil;
         public final boolean resumeOverridesCapacity;
         public final String version, daemon, settings, details;
         /** Hardware readings taken at snapshotMillis, independent of Android's battery broadcasts. */
@@ -66,7 +69,7 @@ public final class AccBackend {
         public final long snapshotMillis;
         private final Map<String, String> fields;
 
-        private State(String output) throws IOException {
+        State(String output) throws IOException {
             int versionMark = output.indexOf("__VERSION__\n");
             int daemonMark = output.indexOf("__DAEMON__\n", versionMark + 1);
             int settingsMark = output.indexOf("__SETTINGS__\n", daemonMark + 1);
@@ -130,6 +133,14 @@ public final class AccBackend {
             String at = fields.get("@scheduled_at");
             scheduledAt = Boolean.TRUE.equals(cableHold) && at != null && at.matches("[0-9]{10}")
                     ? Long.parseLong(at) : 0;
+            Integer goal = reading("@trip_target", upper, 100);
+            String until = fields.get("@trip_until");
+            boolean trip = StrictHold.VERSION.equals(version) && Boolean.TRUE.equals(cableHold)
+                    && !resumeOverridesCapacity && Integer.valueOf(lower).equals(reading("@trip_lo", 0, 100))
+                    && Integer.valueOf(upper).equals(reading("@trip_hi", 0, 100)) && goal != null && goal > 0
+                    && until != null && until.matches("[1-9][0-9]{9}");
+            tripTarget = trip ? goal : 0;
+            tripUntil = trip ? Long.parseLong(until) : 0;
             holding = !manualResume && Boolean.TRUE.equals(cableHold) && "true".equals(fields.get("@hold_phase"));
             holdLoaded = StrictHold.VERSION.equals(version) && "运行中".equals(daemon)
                     && "true".equals(fields.get("@hold_loaded"));
@@ -313,6 +324,13 @@ public final class AccBackend {
     public static synchronized State schedule(long seconds, String pluginBody) throws Exception {
         State saved = snapshot(writeDeadline() + StrictHold.scheduleCommand(seconds, pluginBody));
         if (saved.scheduledAt != seconds) throw mismatch();
+        return saved;
+    }
+
+    public static synchronized State trip(int target, int minutes, String pluginBody) throws Exception {
+        State saved = snapshot(writeDeadline() + StrictHold.tripCommand(target, minutes, pluginBody));
+        if (saved.tripTarget != target || (target != 0 && (!saved.holdLoaded || saved.tripUntil == 0)))
+            throw mismatch();
         return saved;
     }
 

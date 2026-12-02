@@ -3,7 +3,7 @@ package io.local.rootward.shizuku;
 public class SessionSeriesTest {
   private static SessionSeries.Sample point(long id, long time, long session, int plug, int temp) {
     return new SessionSeries.Sample(id, time, session, 65, temp, -300500,
-        plug, 3, SessionSeries.UNKNOWN, SessionSeries.UNKNOWN);
+        plug, 3, SessionSeries.UNKNOWN, SessionSeries.UNKNOWN, SessionSeries.UNKNOWN);
   }
   private static void check(boolean ok, String detail) { if (!ok) throw new AssertionError(detail); }
   public static void main(String[] args) {

@@ -4,6 +4,8 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.database.sqlite.SQLiteException;
+import android.os.CancellationSignal;
+import android.os.OperationCanceledException;
 import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
@@ -25,6 +27,7 @@ final class SessionHistory {
   private final LinearLayout body;
   private final ScrollView scroll;
   private final AlertDialog dialog;
+  private final int normalWidth;
   private final long until = System.currentTimeMillis();
   private final SimpleDateFormat clock = new SimpleDateFormat("MM-dd HH:mm:ss", Locale.CHINA);
   private final ArrayDeque<Long> pages = new ArrayDeque<>();
@@ -32,6 +35,10 @@ final class SessionHistory {
   private SessionSeries.Metric metric = SessionSeries.Metric.LEVEL;
   private SessionSeries.Page page;
   private int request;
+  private CancellationSignal pending;
+  private boolean comparing;
+  private int picking;
+  private final SessionSeries.Span[] selected = new SessionSeries.Span[2];
   private boolean detail;
 
   static void open(Activity activity) { new SessionHistory(activity).list(); }
@@ -47,6 +54,8 @@ final class SessionHistory {
     dialog = new AlertDialog.Builder(activity).setTitle("单段电池曲线").setView(scroll)
         .setNegativeButton("关闭", null).setNeutralButton("返回列表", null).create();
     dialog.show();
+    normalWidth = dialog.getWindow().getAttributes().width;
+    dialog.setOnDismissListener(d -> cancelRead());
     dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> showList());
     dialog.setOnKeyListener((d, key, event) -> {
       if (key != android.view.KeyEvent.KEYCODE_BACK || !detail) return false;
@@ -76,20 +85,32 @@ final class SessionHistory {
   }
   private void reset(boolean isDetail) {
     detail = isDetail;
+    if (dialog.getWindow().getAttributes().width != normalWidth)
+      dialog.getWindow().setLayout(normalWidth, -2);
     body.removeAllViews();
     scroll.scrollTo(0, 0);
     dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setVisibility(isDetail ? View.VISIBLE : View.GONE);
   }
-  private interface Query<T> { T run(Archive archive); }
+  private void cancelRead() {
+    request++;
+    if (pending != null) { pending.cancel(); pending = null; }
+  }
+  private interface Query<T> { T run(Archive archive, CancellationSignal signal); }
   private interface Result<T> { void show(T value); }
   private <T> void load(boolean isDetail, Query<T> query, Result<T> render) {
     reset(isDetail);
-    int token = ++request;
+    cancelRead();
+    int token = request;
+    CancellationSignal signal = new CancellationSignal();
+    pending = signal;
     label("正在读取本机记录…");
     reader.execute(() -> {
+      if (signal.isCanceled()) return;
       try (Archive db = new Archive(context)) {
-        T result = query.run(db);
-        activity.runOnUiThread(() -> { if (current(token)) render.show(result); });
+        T result = query.run(db, signal);
+        activity.runOnUiThread(() -> { if (current(token)) { pending = null; render.show(result); } });
+      } catch (OperationCanceledException cancelled) {
+        // The user closed the dialog or requested a different page.
       } catch (SQLiteException e) {
         activity.runOnUiThread(() -> {
           if (current(token)) { reset(isDetail); label("暂时无法读取本机记录。"); button("重新读取列表", this::list); }
@@ -103,14 +124,15 @@ final class SessionHistory {
   private void list() {
     long before = pages.peek();
     SessionSeries.Filter selection = filter;
-    load(false, db -> db.sessionPage(until, before, selection), result -> {
+    load(false, (db, signal) -> db.sessionPage(until, before, selection, signal), result -> {
       page = result;
       showList();
     });
   }
   private void showList() {
-    ++request;
+    cancelRead();
     reset(false);
+    selectionControls();
     button("筛选 · " + filter.label, () -> new AlertDialog.Builder(activity).setTitle("电源筛选")
         .setItems(new String[]{"全部电源", "仅接电", "仅离电"}, (d, which) -> {
           filter = SessionSeries.Filter.values()[which];
@@ -121,8 +143,11 @@ final class SessionHistory {
     } else {
       label("近 30 天 · 第 " + pages.size() + " 页。电源变化、服务重启、时钟回拨或超过 150 秒的缺测会另起一段。");
       for (SessionSeries.Span span : page.spans) {
-        button(clock(span.first.time) + "　" + span.first.source() + "\n" + span.levels() + "　"
-            + UsageWindow.duration(span.last.time - span.first.time), () -> samples(span, span.first.id));
+        String tag = comparing ? selectedTag(span) : "";
+        button(tag + clock(span.first.time) + "　" + span.first.source() + "\n" + span.levels() + "　"
+            + UsageWindow.duration(span.last.time - span.first.time), () -> {
+              if (comparing) select(span); else samples(span, span.first.id);
+            });
       }
       if (page.hasOlder) button("更早的记录", () -> {
         pages.push(page.spans.get(page.spans.size() - 1).first.id);
@@ -131,8 +156,94 @@ final class SessionHistory {
     }
     if (pages.size() > 1) button("更新的记录", () -> { pages.pop(); list(); });
   }
+  private String selectionName(int slot) { return slot == 0 ? "第一段" : "第二段"; }
+  private String identify(SessionSeries.Span span) {
+    return clock(span.first.time) + " 至 " + clock(span.last.time) + " · " + span.first.source();
+  }
+  private boolean same(SessionSeries.Span a, SessionSeries.Span b) {
+    return a != null && b != null && a.first.id == b.first.id && a.first.time == b.first.time
+        && a.first.segment == b.first.segment;
+  }
+  private String selectedTag(SessionSeries.Span span) {
+    for (int i = 0; i < 2; i++) if (same(selected[i], span)) return "已选" + selectionName(i) + "　";
+    return "";
+  }
+  private void endComparison() {
+    comparing = false;
+    selected[0] = selected[1] = null;
+    showList();
+  }
+  private void selectionControls() {
+    if (!comparing) {
+      button("比较两段记录", () -> { comparing = true; picking = 0; showList(); });
+      return;
+    }
+    StringBuilder choices = new StringBuilder("请选择").append(selectionName(picking)).append("，可以筛选或翻页。");
+    for (int i = 0; i < 2; i++) {
+      choices.append("\n").append(selectionName(i)).append(" · ")
+          .append(selected[i] == null ? "待选" : identify(selected[i]));
+    }
+    label(choices.toString());
+    if (selected[0] != null && selected[1] != null) button("查看比较结果", this::comparison);
+    button("退出比较", this::endComparison);
+  }
+  private void select(SessionSeries.Span span) {
+    if (same(span, selected[1 - picking])) {
+      android.widget.Toast.makeText(activity, "请选择另一段记录", android.widget.Toast.LENGTH_SHORT).show();
+      return;
+    }
+    selected[picking] = span;
+    if (selected[0] != null && selected[1] != null) comparison();
+    else { picking = 1 - picking; showList(); }
+  }
+
+  private void comparison() {
+    reset(true);
+    dialog.getWindow().setLayout(-1, -2);
+    label("两段记录对比");
+    button("更换第一段", () -> { picking = 0; showList(); });
+    button("更换第二段", () -> { picking = 1; showList(); });
+    SessionSeries.Span a = selected[0], b = selected[1];
+    comparisonRow("观测时段和电源", identify(a), identify(b));
+    comparisonRow("有效覆盖", SessionStats.elapsed(a.stats.duration), SessionStats.elapsed(b.stats.duration));
+    comparisonRow("电量范围", a.stats.range(), b.stats.range());
+    comparisonRow("最高电池温度", SessionSeries.Metric.TEMP.display(a.peak == SessionSeries.UNKNOWN ? Double.NaN : a.peak / 10d),
+        SessionSeries.Metric.TEMP.display(b.peak == SessionSeries.UNKNOWN ? Double.NaN : b.peak / 10d));
+    comparisonRow("平均电池净电流", a.stats.current(), b.stats.current());
+    comparisonRow("平均电池净功率", a.stats.power(), b.stats.power());
+    comparisonRow("可交互时的电量变化速度", a.stats.interactive.describe(), b.stats.interactive.describe());
+    comparisonRow("非交互时的电量变化速度", a.stats.noninteractive.describe(), b.stats.noninteractive.describe());
+    label("电流与功率取相邻有效样本两端的平均值，按间隔时长加权。正值表示流入电池。功率还需要同一时刻的电池电压。"
+        + "电量速度只统计两端交互状态相同且电量有效的区间。缺报、断档或只有一个样本时，该区间不参与平均。");
+    button("退出比较", this::endComparison);
+  }
+
+  private void comparisonRow(String title, String first, String second) {
+    TextView heading = label(title);
+    heading.setPadding(0, dp(12), 0, dp(2));
+    heading.setTypeface(null, android.graphics.Typeface.BOLD);
+    if (android.os.Build.VERSION.SDK_INT >= 28) heading.setAccessibilityHeading(true);
+    LinearLayout row = new LinearLayout(activity);
+    body.addView(row);
+    for (int i = 0; i < 2; i++) {
+      TextView v = new TextView(activity);
+      v.setTextSize(16);
+      v.setText(selectionName(i) + "　" + (i == 0 ? first : second));
+      row.addView(v, new LinearLayout.LayoutParams(-1, -2));
+    }
+    row.setOrientation(LinearLayout.VERTICAL);
+    row.addOnLayoutChangeListener((v, l, t, r, b, oldL, oldT, oldR, oldB) -> {
+      boolean wide = r - l >= dp(520) * activity.getResources().getConfiguration().fontScale;
+      int target = wide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL;
+      if (row.getOrientation() == target) return;
+      row.setOrientation(target);
+      for (int i = 0; i < row.getChildCount(); i++) {
+        row.getChildAt(i).setLayoutParams(new LinearLayout.LayoutParams(wide ? 0 : -1, -2, wide ? 1 : 0));
+      }
+    });
+  }
   private void samples(SessionSeries.Span span, long fromId) {
-    load(true, db -> db.sessionSamples(span, fromId), values -> draw(span, values, 0));
+    load(true, (db, signal) -> db.sessionSamples(span, fromId, signal), values -> draw(span, values, 0));
   }
 
   private void draw(SessionSeries.Span span, ArrayList<SessionSeries.Sample> points, int selected) {

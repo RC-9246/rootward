@@ -14,6 +14,7 @@ import java.time.Instant;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.Locale;
 
 final class DepartureSetup {
@@ -50,21 +51,72 @@ final class DepartureSetup {
     boolean active = day == p.getInt(DeparturePlan.OWNER, -1) && now < BoostPlan.end(p);
     long displayedEnd = BoostPlan.end(p);
     String zone = DeparturePlan.zone(p, day);
-    String when = next == null ? "暂无下次任务" : "下次 " + Instant.ofEpochMilli(next.deadline)
-        .atZone(ZoneId.of(zone)).format(DateTimeFormatter.ofPattern("M月d日 HH:mm", Locale.CHINA));
-    String[] items = {"编辑出发时间与目标", active ? "结束本次补电" : "跳过下一次出发", "停用这一天"};
+    String when = next == null ? "暂无下次任务" : "下次 " + localTime(next.deadline, zone);
+    long skipped = DeparturePlan.skippedUntil(p, day, now);
+    ArrayList<String> items = new ArrayList<>();
+    items.add("编辑出发时间与目标");
+    items.add(active ? "结束本次补电" : "跳过下一次出发");
+    items.add("停用这一天");
+    items.add("查看预计开始时间");
+    if (skipped != 0) items.add("撤销跳过 " + localTime(skipped, zone));
     new AlertDialog.Builder(a).setTitle(WeeklyPlan.LABELS[day] + " · " + when + "（" + zone + "）")
-        .setItems(items, (dialog, index) -> {
+        .setItems(items.toArray(new String[0]), (dialog, index) -> {
           if (index == 0) { pick(a, p, day, refresh); return; }
+          if (index == 3) { preview(a, p, day); return; }
+          if (index == 4) {
+            if (!DeparturePlan.undoSkip(p, day, skipped, System.currentTimeMillis()))
+              Toast.makeText(a, "这次出发已过期或计划已更改。", Toast.LENGTH_LONG).show();
+            refresh.run();
+            return;
+          }
           boolean ownsActive = p.getInt(DeparturePlan.OWNER, -1) == day;
           if (index == 2) DeparturePlan.remove(p, day);
           else if (ownsActive && (active ? displayedEnd == BoostPlan.end(p)
               : next != null && next.deadline == BoostPlan.end(p))) BoostPlan.clear(p.edit()).apply();
-          else if (!active && next != null && next.deadline > System.currentTimeMillis())
-            p.edit().putLong("departUsed" + day, next.date).apply();
+          else if (!active && !DeparturePlan.skip(p, day, next, System.currentTimeMillis()))
+            Toast.makeText(a, "这次出发已过期或计划已更改。", Toast.LENGTH_LONG).show();
           if (ownsActive) a.getSystemService(NotificationManager.class).cancel(BoostPlan.NOTICE);
           refresh.run();
         }).setNegativeButton("取消", null).show();
+  }
+
+  private static String localTime(long when, String zone) {
+    Instant instant = Instant.ofEpochMilli(when);
+    try {
+      return instant.atZone(ZoneId.of(zone)).format(DateTimeFormatter.ofPattern("M月d日 HH:mm", Locale.CHINA));
+    } catch (java.time.DateTimeException unavailable) {
+      return instant.toString();
+    }
+  }
+
+  private static void preview(Activity a, SharedPreferences p, int day) {
+    long now = System.currentTimeMillis();
+    DepartureTiming next = DeparturePlan.next(p, day, now);
+    String zone = DeparturePlan.zone(p, day);
+    Reading reading = Reading.now(a);
+    int target = DeparturePlan.target(p, day);
+    String result;
+    if (p.getInt(DeparturePlan.OWNER, -1) == day && BoostPlan.end(p) > now) {
+      result = "本次已进入补电窗口。开始于 " + localTime(BoostPlan.start(p), zone)
+          + "，截止 " + localTime(BoostPlan.end(p), zone) + "，目标 " + BoostPlan.target(p) + "%。";
+    } else if (next == null) {
+      result = "当前没有可执行的下次出发。";
+    } else {
+      result = "下次出发 " + localTime(next.deadline, zone) + "，目标 " + target + "%。";
+      if (reading == null || reading.level < 0) result += "\n\n等待有效电量读数后再估算开始时间。";
+      else if (reading.level >= target) result += "\n\n当前 " + reading.level + "%，已达到目标。";
+      else {
+        DeparturePlan.Estimate estimate = DeparturePlan.estimate(p, day, reading.level, now);
+        String basis = estimate.fromSamples ? "按近期分段充电速度估算"
+            : DeparturePlan.learn(p, day) ? "当前电量至目标之间的有效样本不足，采用固定提前量" : "采用当天设置的固定提前量";
+        result += "\n\n当前 " + reading.level + "%。" + basis + "，约提前 "
+            + Math.round(estimate.advance / (double) DepartureTiming.MINUTE) + " 分钟。"
+            + "\n预计进入补电窗口 " + localTime(next.deadline - estimate.advance, zone) + "。";
+      }
+    }
+    result += "\n\n时区 " + zone + "。估算会随电量和样本更新；实际补电受温控、健康状态和执行端影响。";
+    new AlertDialog.Builder(a).setTitle("预计开始时间").setMessage(result)
+        .setPositiveButton("关闭", null).show();
   }
 
   private static void pick(Activity a, SharedPreferences p, int day, Runnable refresh) {

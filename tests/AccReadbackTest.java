@@ -14,6 +14,20 @@ public final class AccReadbackTest {
         Path iface = fixture.resolve("runtime/.batt-interface.sh");
         Files.write(iface, "battCapacity=gauge/capacity\nbattStatus=gauge/status\ntemp=gauge/temp\n".getBytes(StandardCharsets.UTF_8));
         AccBackend.State first = AccBackend.read();
+        require(first.tripTarget == 0 && first.tripUntil == 0);
+        String trip = "__VERSION__\nv2023.10.16 (202310160)\n__DAEMON__\n0\n__SETTINGS__\n"
+                + "resume_capacity=50\npause_capacity=75\nmax_temp=50\nresume_temp=45\n"
+                + "@hold_setting=true\n@hold_phase=true\n@hold_loaded=true\n@trip_lo=50\n@trip_hi=75\n"
+                + "@trip_target=90\n@trip_until=1900001800\n";
+        AccBackend.State granted = new AccBackend.State(trip);
+        require(granted.tripTarget == 90 && granted.tripUntil == 1900001800L && granted.holdLoaded);
+        for (String invalidTrip : new String[]{
+                trip.replace("@trip_lo=50", "@trip_lo=49"), trip.replace("@trip_hi=75", "@trip_hi=80"),
+                trip.replace("@trip_target=90", "@trip_target=101"), trip.replace("@trip_until=1900001800", "@trip_until=?"),
+                trip.replace("resume_temp=45", "resume_temp=45r"), trip.replace("v2023.10.16", "other")}) {
+            AccBackend.State ignored = new AccBackend.State(invalidTrip);
+            require(ignored.tripTarget == 0 && ignored.tripUntil == 0);
+        }
         require(first.driverLevel == 61 && first.driverTempTenths == 376 && "未充电".equals(first.driverStatus));
         require("已停止".equals(first.daemon) && !Files.exists(fixture.resolve("started")));
         try {

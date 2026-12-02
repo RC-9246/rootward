@@ -7,7 +7,8 @@ import java.security.MessageDigest;
 /** Installs only the reviewed, bundled plugin on the matching ACC daemon. */
 final class StrictHold {
     static final String VERSION = "v2023.10.16 (202310160)";
-    static final String DIGEST = "a5302de0559e9dc101341bec25c40f75f3294112691f06076525b21b9b988f07";
+    static final String DIGEST = "bd82494ff67712db3eb08a328fa8bd3e4029c2581cdb1ee592d290115bcbc6f1";
+    private static final String V19_DIGEST = "a5302de0559e9dc101341bec25c40f75f3294112691f06076525b21b9b988f07";
     private static final String LEGACY_DIGEST = "7486deb91b195ae41d9b07396b0a56d2ae98bcaaaf2f2317074ba18fca5a1aaa";
     private static final String V14_DIGEST = "9377b0adb9c5a7162b7236c90fb41b93c57188ad07b8ef28f89dd86befbe65f1";
     private static final String OWNER = "io.local.accpanel/cable-hold/v1";
@@ -29,9 +30,10 @@ final class StrictHold {
             + "matches_plugin() { reg \"$plugin\" && [ \"$(stat -c %a \"$plugin\")\" = 600 ]"
             + " && [ \"$(sha256sum \"$plugin\" | cut -d' ' -f1)\" = \"$1\" ]; }\n"
             + "valid_plugin() { matches_plugin '" + DIGEST + "'; }\n"
+            + "v19_plugin() { matches_plugin '" + V19_DIGEST + "'; }\n"
             + "v14_plugin() { matches_plugin '" + V14_DIGEST + "'; }\n"
-            + "legacy_plugin() { v14_plugin || matches_plugin '" + LEGACY_DIGEST + "'; }\n"
-            + "loaded() { local stamp=\"$dir/${1:-loaded-v3-pid}\"; reg \"$stamp\" && [ \"$(stat -c %a \"$stamp\")\" = 600 ] || return 1\n"
+            + "legacy_plugin() { v19_plugin || v14_plugin || matches_plugin '" + LEGACY_DIGEST + "'; }\n"
+            + "loaded() { local stamp=\"$dir/${1:-loaded-v4-pid}\"; reg \"$stamp\" && [ \"$(stat -c %a \"$stamp\")\" = 600 ] || return 1\n"
             + "  reg \"$lock\" && read -r daemon_pid < \"$lock\" || return 1\n"
             + "  case \"$daemon_pid\" in ''|0|*[!0-9]*) return 1;; esac\n"
             + "  [ \"$(cat \"$stamp\")\" = \"$daemon_pid\" ] && kill -0 \"$daemon_pid\" 2>/dev/null"
@@ -39,20 +41,34 @@ final class StrictHold {
 
     // Avoid printing phase/health into the raw ACC settings portion of the response.
     static final String SNAPSHOT = ENV
-            + "hold_setting=unsupported; hold_phase=false; hold_loaded=false; manual_resume=false; scheduled_at=0\n"
+            + "hold_setting=unsupported; hold_phase=false; hold_loaded=false; manual_resume=false; scheduled_at=0; trip_target=0; trip_until=0; trip_lo=; trip_hi=\n"
             + "if private_dir; then\n"
             + "  if reg \"$dir/enabled\"; then hold_setting=true; reg \"$dir/holding\" && hold_phase=true\n"
             + "  elif ! has \"$dir/enabled\" && { valid_plugin || legacy_plugin || ! has \"$plugin\"; }; then hold_setting=false; fi\n"
-            + "  if $hold_phase && { valid_plugin || v14_plugin; } && reg \"$dir/resume-once\"; then manual_resume=true; fi\n"
-            + "  if valid_plugin && reg \"$dir/enabled\"; then for plan in \"$dir\"/plan-*; do reg \"$plan\" || continue; tail=${plan##*/plan-}; scheduled_at=${tail%%-*}; break; done; fi\n"
+            + "  if $hold_phase && { valid_plugin || v19_plugin || v14_plugin; } && reg \"$dir/resume-once\"; then manual_resume=true; fi\n"
+            + "  if { valid_plugin || v19_plugin; } && reg \"$dir/enabled\"; then for plan in \"$dir\"/plan-*; do reg \"$plan\" || continue; tail=${plan##*/plan-}; scheduled_at=${tail%%-*}; break; done; fi\n"
+            + "if valid_plugin && reg \"$dir/enabled\"; then\n"
+            + "    . \"$plugin\"\n"
+            + "    set -- \"$dir\"/trip.*\n"
+            + "    if [ \"$#\" = 1 ] && rootward_trip_record \"$1\" && rootward_trip_clock_ok \"$1\" read; then\n"
+            + "      trip_target=$rw_goal; trip_until=$rw_until; trip_lo=$rw_lo; trip_hi=$rw_hi\n"
+            + "    fi\n"
+            + "  fi\n"
             + "  if [ \"$daemon_code\" = 0 ]; then\n"
             + "    if valid_plugin && loaded; then\n"
             + "      hold_loaded=true\n"
+            + "    elif v19_plugin && loaded loaded-v3-pid; then hold_loaded=true;\n"
             + "    elif v14_plugin && loaded loaded-v2-pid; then hold_loaded=true;\n"
-            + "    elif ! v14_plugin && legacy_plugin && loaded loaded-pid; then hold_loaded=true; fi\n"
+            + "    elif ! v19_plugin && ! v14_plugin && legacy_plugin && loaded loaded-pid; then hold_loaded=true; fi\n"
             + "  fi\n"
             + "elif secure_parent \"$base\" && secure_parent \"$plugins\" && ! has \"$dir\" && ! has \"$plugin\"; then hold_setting=false; fi\n"
-            + "printf '\\n@hold_setting=%s\\n@hold_phase=%s\\n@hold_loaded=%s\\n@manual_resume=%s\\n' \"$hold_setting\" \"$hold_phase\" \"$hold_loaded\" \"$manual_resume\"\nprintf '@scheduled_at=%s\\n' \"$scheduled_at\"\n";
+            + "printf '\\n@hold_setting=%s\\n@hold_phase=%s\\n@hold_loaded=%s\\n@manual_resume=%s\\n' \"$hold_setting\" \"$hold_phase\" \"$hold_loaded\" \"$manual_resume\"\nprintf '@scheduled_at=%s\\n' \"$scheduled_at\"\n"
+            + "printf '@trip_target=%s\\n@trip_until=%s\\n@trip_lo=%s\\n@trip_hi=%s\\n' \"$trip_target\" \"$trip_until\" \"$trip_lo\" \"$trip_hi\"\n";
+
+    // Load only the locally verified version which owns this record format.
+    private static final String CLEAR_TRIP =
+            "clear_trip() { set -- \"$dir\"/trip.*; ! has \"$1\" && return 0; "
+            + "valid_plugin && . \"$plugin\" && rootward_trip_clear \"$@\"; }\n";
 
     private static final String INSTALL =
             "fail() { echo \"$1\"; exit 83; }\numask 077\n"
@@ -80,11 +96,13 @@ final class StrictHold {
             + "if ! has \"$dir\"; then mkdir -m 700 \"$stage/state\" && chown 0:0 \"$stage/state\" && echo '" + OWNER + "' > \"$stage/state/owner\""
             + " && mv -Tn \"$stage/state\" \"$dir\" || fail '无法创建归根控制目录。'; fi\n"
             + "private_dir || fail '归根控制目录校验失败。'\n"
-            + "for item in enabled holding resume-once loaded-pid loaded-v2-pid loaded-v3-pid; do if has \"$dir/$item\" && ! reg \"$dir/$item\"; then fail '状态文件归属异常。'; fi; done\n"
+            + "for item in enabled holding resume-once loaded-pid loaded-v2-pid loaded-v3-pid loaded-v4-pid; do if has \"$dir/$item\" && ! reg \"$dir/$item\"; then fail '状态文件归属异常。'; fi; done\n"
             + "if ! valid_plugin; then\n"
             + "  printf %s \"$body\" > \"$stage/plugin\" && chmod 600 \"$stage/plugin\" || fail '准备插件失败。'\n"
             + "  [ \"$(sha256sum \"$stage/plugin\" | cut -d' ' -f1)\" = '" + DIGEST + "' ] && /system/bin/sh -n \"$stage/plugin\" || fail '插件校验失败。'\n"
             + "  if legacy_plugin; then\n"
+            + "    set -- \"$dir\"/trip.*; ! has \"$1\" || fail '旧版插件的控制目录存在未知的出行记录。'\n"
+
             + "    cp -p \"$plugin\" \"$stage/previous\" && cmp -s \"$stage/previous\" \"$plugin\" && legacy_plugin && mv -f \"$stage/plugin\" \"$plugin\" || fail '升级旧版插件失败。'\n"
             + "    migrated=true\n"
             + "  elif ! has \"$plugin\"; then\n"
@@ -107,12 +125,12 @@ final class StrictHold {
             + "trap - EXIT; rm -rf \"$stage\"\n";
 
     static String command(boolean enable, String body, boolean seed) throws Exception {
-        return command(enable, body, seed, false);
+        return command(enable, body, seed, "");
     }
 
-    private static String command(boolean enable, String body, boolean seed, boolean requireHold) throws Exception {
-        if (!enable) return ENV + INSTALL
-                + "if has \"$dir\"; then rm -f \"$dir/enabled\" \"$dir/holding\" \"$dir/resume-once\" \"$dir\"/plan-* || fail '停用保持失败。'; fi\n";
+    private static String command(boolean enable, String body, boolean seed, String precondition) throws Exception {
+        if (!enable) return ENV + INSTALL + CLEAR_TRIP
+                + "if has \"$dir\"; then clear_trip && rm -f \"$dir/enabled\" \"$dir/holding\" \"$dir/resume-once\" \"$dir\"/plan-* || fail '停用保持失败。'; fi\n";
         if (body == null || body.length() > 30000) throw new IOException("归根插件内容异常。");
         byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
         StringBuilder digest = new StringBuilder();
@@ -120,18 +138,35 @@ final class StrictHold {
             digest.append(Character.forDigit((b & 0xff) >>> 4, 16)).append(Character.forDigit(b & 15, 16));
         }
         if (!DIGEST.contentEquals(digest)) throw new IOException("归根插件内容校验失败。");
-        String precondition = requireHold
-                ? "private_dir && reg \"$dir/enabled\" && reg \"$dir/holding\" || fail '请先开启严格巡航并等待进入回落阶段。'\n"
-                : "";
         return ENV + INSTALL + precondition + "body='" + body.replace("'", "'\\''") + "'\nseed=" + seed + "\n" + ENABLE;
     }
+
+    private static final String STRICT_ENABLED =
+            "private_dir && reg \"$dir/enabled\" || fail '请先启用严格巡航。'\n";
+    private static final String WAITING = STRICT_ENABLED
+            + "reg \"$dir/holding\" || fail '请先等待进入回落阶段。'\n";
+    // A daemon inside ACC's wait_plug may not have removed an expired grant yet.
+    private static final String NO_TRIP =
+            "set -- \"$dir\"/trip.*\n"
+            + "if has \"$1\"; then\n"
+            + "  [ \"$#\" = 1 ] && valid_plugin && . \"$plugin\" && rootward_trip_record \"$1\" || fail '存在未能核验的出行记录。'\n"
+            + "  previous=$1\n"
+            + "  if rootward_trip_clock_ok \"$previous\" read; then\n"
+            + "    limits=$(\"$acc\" -sp '^(resume_capacity|pause_capacity|resume_temp)=') || fail '无法核对原出行授权。'\n"
+            + "    old_lo=$(echo \"$limits\" | sed -n 's/^resume_capacity=//p'); old_hi=$(echo \"$limits\" | sed -n 's/^pause_capacity=//p')\n"
+            + "    old_rt=$(echo \"$limits\" | sed -n 's/^resume_temp=//p')\n"
+            + "    [ -n \"$old_lo\" ] && [ -n \"$old_hi\" ] && [ -n \"$old_rt\" ] || fail '无法核对原出行授权。'\n"
+            + "    if [ \"$old_lo\" = \"$rw_lo\" ] && [ \"$old_hi\" = \"$rw_hi\" ] && rootward_percent \"$old_rt\"; then fail '请先取消已有出行授权。'; fi\n"
+            + "  fi\n"
+            + "  rootward_trip_clear \"$previous\" || fail '无法清理已失效的出行授权。'\n"
+            + "fi\n";
 
     /** The marker records the approved ceiling; ACC owns every charger transition. */
     static String manualCommand(boolean enabled, String pluginBody) throws Exception {
         if (!enabled) return ENV + INSTALL
             + "private_dir || fail '未配置严格巡航。'\n"
             + "rm -f \"$dir/resume-once\" || fail '取消单次继续充电失败。'\n";
-        return command(true, pluginBody, false, true)
+        return command(true, pluginBody, false, WAITING) + NO_TRIP
             + "private_dir && valid_plugin && loaded && reg \"$dir/enabled\" && reg \"$dir/holding\" || fail '需要正在等待回落的严格巡航。'\n"
             + "node=$(sed -n 's/^battCapacity=//p' /dev/.vr25/acc/.batt-interface.sh)\n"
             + "case \"$node\" in ''|/*|*..*|*[!a-zA-Z0-9_./-]*) fail '无法获取 ACC 电量。';; esac\n"
@@ -148,13 +183,58 @@ final class StrictHold {
         String clear = "rm -f \"$dir\"/plan-* || fail '取消预约失败。'\n";
         if (seconds == 0) return ENV + INSTALL + "private_dir || fail '未配置巡航。'\n" + clear;
         if (seconds < 1_000_000_000L || seconds > 9_999_999_999L) throw new IOException("预约时间无效。");
-        return command(true, pluginBody, false, true)
+        return command(true, pluginBody, false, WAITING) + NO_TRIP
             + "now=$(date +%s); at=" + seconds + "\n"
             + "[ \"$at\" -gt \"$now\" ] && [ \"$((at - now))\" -le 90000 ] || fail '请选择未来一天内的时间。'\n"
             + "reg \"$dir/enabled\" && reg \"$dir/holding\" && ! has \"$dir/resume-once\" || fail '请在等待回落且未手动补电时预约。'\n"
             + "set -- \"$dir\"/plan-*; ! has \"$1\" || fail '请先取消已有预约。'\n"
             + "mktemp \"$dir/plan-$at-$lo-$hi.XXXXXX\" >/dev/null || fail '无法保存预约。'\n";
     }
+
+    /** A separate one-time authorization. ACC owns every physical switch operation. */
+    static String tripCommand(int target, int minutes, String pluginBody) throws Exception {
+        if (target == 0 && minutes == 0) return ENV + INSTALL + STRICT_DIRECTORY + CLEAR_TRIP
+            + "clear_trip || fail '无法取消出行授权。'\n";
+        if (target < 1 || target > 100 || minutes < 10 || minutes > 360)
+            throw new IOException("请选择有效的出行电量与 10–360 分钟的时限。");
+        String existing = STRICT_ENABLED + NO_TRIP
+            + "set -- \"$dir\"/plan-*; ! has \"$1\" && ! has \"$dir/resume-once\" || fail '请先取消普通预约或手动继续充电。'\n"
+            + "{ valid_plugin && loaded; } || { v19_plugin && loaded loaded-v3-pid; } "
+            + "|| { v14_plugin && loaded loaded-v2-pid; } || { matches_plugin '" + LEGACY_DIGEST
+            + "' && loaded loaded-pid; } || fail '请先确认已启用并运行严格巡航。'\n";
+        return command(true, pluginBody, false, existing) + NO_TRIP
+            + "goal=" + target + "\nseconds=" + minutes * 60 + "\n"
+            + "private_dir && valid_plugin && loaded && reg \"$dir/enabled\" || fail '需要由受支持的 ACC 守护进程运行严格巡航。'\n"
+            + "set -- \"$dir\"/plan-*; ! has \"$1\" && ! has \"$dir/resume-once\" || fail '请先取消普通预约或手动继续充电。'\n"
+            + ". \"$plugin\"\n"
+            + "rootward_percent \"$goal\" && rootward_percent \"$lo\" && rootward_percent \"$hi\" && [ \"$goal\" -ge \"$hi\" ] || fail '出行目标须介于常规上限及 100% 之间。'\n"
+            + "iface=/dev/.vr25/acc/.batt-interface.sh\n"
+            + "node() {\n"
+            + "  raw=$(sed -n \"s/^$1=//p\" \"$iface\") || return 1\n"
+            + "  case \"$raw\" in */*) ;; *) return 1;; esac\n"
+            + "  case \"${raw%%/*}\" in ''|.|..|*[!a-zA-Z0-9_.:-]*) return 1;; esac\n"
+            + "  case \"$1:${raw#*/}\" in battCapacity:capacity|battStatus:status|temp:temp|temp:batt_temp) ;; *) return 1;; esac\n"
+            + "  printf \"/sys/class/power_supply/%s\" \"$raw\"\n"
+            + "}\n"
+            + "cap=$(node battCapacity) && sensor=$(node temp) || fail '无法确认真实电量与温度传感器。'\n"
+            + "status=$(node battStatus) || status=\n"
+            + "IFS= read -r level < \"$cap\" && rootward_percent \"$level\" && [ \"$level\" -lt \"$goal\" ] || fail '当前电量无效或已达到出行目标。'\n"
+            + "mt=$(\"$acc\" -sp '^max_temp=' | sed -n 's/^max_temp=//p')\n"
+            + "rootward_trip_sensors \"$cap\" \"$sensor\" \"$status\" \"$rt\" \"$mt\" 0 || fail '温控配置、实测温度或电池健康状态不允许启动出行。'\n"
+            + "rootward_clock || fail '无法核实系统时钟和启动时间。'\n"
+            + "until=$((rw_now+seconds))\n"
+            + "staged=$(mktemp -d \"$dir/.trip.XXXXXX\") || fail '无法准备出行授权。'\n"
+            + "trap 'rm -rf \"$staged\"' EXIT\n"
+            + "printf '%s %s %s %s %s %s\\n' \"$rw_now\" \"$until\" \"$lo\" \"$hi\" \"$goal\" \"$rw_observed_health\" > \"$staged/request\" &&\n"
+            + "  printf '%s %s %s %s\\n' \"$rw_boot\" \"$rw_up\" \"$rw_now\" \"$((rw_up+seconds))\" > \"$staged/clock\" &&\n"
+            + "  mv -Tn \"$staged\" \"$dir/trip.${staged##*.}\" && [ ! -e \"$staged\" ] || fail '无法保存出行授权。'\n"
+            + "trap - EXIT\n"
+            + "record=$dir/trip.${staged##*.}\n"
+            + "rootward_trip_record \"$record\" && [ \"$rw_goal\" = \"$goal\" ] && [ \"$rw_until\" = \"$until\" ] && "
+            + "rootward_trip_clock_ok \"$record\" read || fail '出行授权回读失败，请刷新查看当前状态。'\n";
+    }
+
+    private static final String STRICT_DIRECTORY = "private_dir || fail '未配置严格巡航。'\n";
 
     private StrictHold() {}
 }

@@ -45,5 +45,6 @@ javac -encoding UTF-8 --release 8 -cp build/tests -d build/tests \
 java -cp build/tests io.local.rootward.shizuku.DepartureTimingTest
 
 javac -encoding UTF-8 --release 8 -cp build/tests -d build/tests \
-  app/src/main/java/io/local/rootward/shizuku/SessionSeries.java tests/SessionSeriesTest.java
+  app/src/main/java/io/local/rootward/shizuku/{SessionSeries,SessionStats}.java tests/{SessionSeriesTest,SessionStatsTest}.java
 java -cp build/tests io.local.rootward.shizuku.SessionSeriesTest
+java -cp build/tests io.local.rootward.shizuku.SessionStatsTest

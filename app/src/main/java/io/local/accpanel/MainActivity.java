@@ -37,7 +37,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public final class MainActivity extends Activity implements BatteryView.Actions {
-    private static final int READ = 0, CAPACITY = 1, TEMPERATURE = 2, CABLE_HOLD = 3, READ_PHASE = 4, MANUAL_RESUME = 5, START_DAEMON = 6, SCHEDULE = 7, PROFILE = 8;
+    private static final int READ = 0, CAPACITY = 1, TEMPERATURE = 2, CABLE_HOLD = 3, READ_PHASE = 4, MANUAL_RESUME = 5, START_DAEMON = 6, SCHEDULE = 7, PROFILE = 8, TRIP = 9;
     private static final long SAMPLE_INTERVAL_MS = 10_000;
     private static final long CONTROL_REFRESH_MS = 60_000;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -46,6 +46,8 @@ public final class MainActivity extends Activity implements BatteryView.Actions 
     private History history;
     private final Runnable sampleAgain = new Runnable() {
         @Override public void run() {
+            if (state != null && state.tripUntil > 0 && state.snapshotMillis / 1000 < state.tripUntil
+                    && System.currentTimeMillis() / 1000 >= state.tripUntil) refreshPhase = true;
             if (state != null && !busy && !readingPhase
                     && (refreshPhase || SystemClock.elapsedRealtime() - lastControlRead >= CONTROL_REFRESH_MS)) {
                 refreshPhase = false;
@@ -185,6 +187,7 @@ public final class MainActivity extends Activity implements BatteryView.Actions 
 
     private int thresholdBand(int level) {
         if (level < 0) return -1;
+        if (state.tripTarget > 0 && level >= state.tripTarget) return 3;
         if (level <= state.lower) return 0;
         return level >= state.upper ? 2 : 1;
     }
@@ -210,6 +213,7 @@ public final class MainActivity extends Activity implements BatteryView.Actions 
         if (state.driverTempTenths == null && cellTemperature >= state.maxTemp)
             return "Android 温度读数已达到 " + state.maxTemp + "°C，ACC 温度传感器读数未知。";
         if (state.upper > 100 || state.lower > 100) return "ACC 现有阈值为 " + state.capacityRange() + "。";
+        if (state.tripTarget > 0) return tripStatus();
         if (plugged == 0) return "正在使用电池。上限为 " + state.upper + "%，恢复电量设为 " + state.lower + "%。";
         if (plugged > 0 && batteryLevel >= state.upper && chargeStatus == BatteryManager.BATTERY_STATUS_CHARGING)
             return "Android 电量已达到 " + state.upper + "% 且仍报告充电中。";
@@ -250,6 +254,10 @@ public final class MainActivity extends Activity implements BatteryView.Actions 
         ui.setCableHold(state == null ? null : state.cableHold, state != null && state.holdLoaded,
                 state != null && state.holding, state != null && state.resumeOverridesCapacity,
                 state != null && state.manualResume, controlLevel, checked, window);
+        boolean tripActive = state != null && state.tripTarget > 0;
+        String reason = tripUnavailable();
+        ui.setTrip(tripActive, tripActive ? tripStatus() : reason == null
+                ? "常规上限 " + state.upper + "%。需要更多出行电量时，可单独确认本次目标和最长时长。" : reason, reason == null);
         String policy = policyDescription();
         if (state != null) {
             String driverLevel = controlLevel < 0 ? "未知" : controlLevel + "%";
@@ -258,11 +266,51 @@ public final class MainActivity extends Activity implements BatteryView.Actions 
             policy += "\n" + checked + " 驱动回读 · " + driverLevel + " · " + driverTemp + " · "
                     + (state.driverStatus == null ? "状态未知" : state.driverStatus);
         }
-        if (state != null && Boolean.TRUE.equals(state.cableHold))
+        if (state != null && !tripActive && Boolean.TRUE.equals(state.cableHold))
             policy += "\n" + checked + " 读回 · " + (state.manualResume ? "本次提前补至原上限" : state.holding ? "等待恢复下限" : "允许充向上限")
                     + (state.holdLoaded ? "。" : "（阶段已保存，插件待载入）。");
         if (!window.isEmpty()) policy += "\n预约补电窗口  " + window + "，温控允许时可提前补电。";
         ui.setElectrical(voltage, batteryWatts, powerFlow(), policy);
+    }
+
+    private String tripUnavailable() {
+        if (state == null) return problem.isEmpty() ? "需要 root 权限，并先读回兼容的 ACC 配置。" : problem;
+        if (!canWrite()) return "需要运行中的 ACC 和按百分比控制的电量区间。";
+        if (!Boolean.TRUE.equals(state.cableHold)) return "先开启跨插拔保持停充，再设置出行目标。";
+        if (state.resumeOverridesCapacity) return "请先核对带 r 的恢复温度规则，它与跨插拔巡航冲突。";
+        if (state.manualResume || state.scheduledAt > 0) return "请先关闭本次继续充电或取消本轮预约。";
+        if (state.driverLevel == null || state.driverTempTenths == null) return "需要同时读到驱动电量和温度，请刷新后重试。";
+        if (state.driverLevel >= 100) return "驱动电量已满。电量低于目标后可设置本次出行。";
+        if (state.driverTempTenths >= state.maxTemp * 10) return "驱动温度已达到暂停线，降温后请刷新重试。";
+        return null;
+    }
+
+    private String tripStatus() {
+        String end = new SimpleDateFormat("MM-dd HH:mm:ss", Locale.getDefault()).format(new Date(state.tripUntil * 1000L));
+        String status = System.currentTimeMillis() / 1000 >= state.tripUntil ? "期限已到，等待驱动重新回读。"
+                : state.holdLoaded ? "当前守护进程已载入，温控允许时执行。到目标或期限后恢复常规巡航。"
+                : "授权已保存，当前守护进程尚未确认载入。";
+        return "驱动回读 " + checked + " · 本次出行目标 " + state.tripTarget + "%，截止 " + end
+                + "。常规区间 " + state.lower + "–" + state.upper + "%。" + status;
+    }
+
+    @Override public void trip() {
+        if (busy || state == null) return;
+        if (state.tripTarget > 0) { run(TRIP, 0, 0); return; }
+        String reason = tripUnavailable();
+        if (reason != null) { Toast.makeText(this, reason, Toast.LENGTH_LONG).show(); return; }
+        TripDialog.open(this, state.lower, state.upper, state.driverLevel);
+    }
+
+    boolean confirmTrip(int lower, int upper, int target, int minutes) {
+        String reason = tripUnavailable();
+        if (busy || reason != null || state.tripTarget > 0 || lower != state.lower || upper != state.upper
+                || target < upper || target > 100 || target <= state.driverLevel || minutes < 10 || minutes > 360) {
+            Toast.makeText(this, reason != null ? reason : "条件已变化，请刷新并重新核对本次目标。", Toast.LENGTH_LONG).show();
+            return false;
+        }
+        run(TRIP, target, minutes);
+        return true;
     }
 
     private static String scheduleWindow(long seconds) {
@@ -271,7 +319,7 @@ public final class MainActivity extends Activity implements BatteryView.Actions 
     }
 
     @Override public void schedule() {
-        if (state == null || busy) return;
+        if (state == null || busy || state.tripTarget > 0) return;
         if (state.scheduledAt != 0) { run(SCHEDULE, 0, 0, 0); return; }
         Calendar suggested = Calendar.getInstance();
         suggested.add(Calendar.HOUR_OF_DAY, 1);
@@ -366,7 +414,7 @@ public final class MainActivity extends Activity implements BatteryView.Actions 
         run(CABLE_HOLD, 1, state.holding ? 1 : 0);
     }
     @Override public void toggleManualResume() {
-        if (state == null || busy || (!state.manualResume && !canWrite())) { render(); return; }
+        if (state == null || busy || state.tripTarget > 0 || (!state.manualResume && !canWrite())) { render(); return; }
         run(MANUAL_RESUME, state.manualResume ? 0 : 1, 0);
     }
     @Override public void startDaemon() {
@@ -421,7 +469,7 @@ public final class MainActivity extends Activity implements BatteryView.Actions 
         boolean passive = action == READ_PHASE;
         boolean reading = action == READ || passive;
         boolean removingHoldOrOverride = first == 0 && (action == CABLE_HOLD || action == MANUAL_RESUME);
-        boolean cancelPlan = action == SCHEDULE && at == 0;
+        boolean cancelPlan = action == SCHEDULE && at == 0 || action == TRIP && first == 0;
         if (busy || (!reading && !removingHoldOrOverride && !cancelPlan && action != START_DAEMON && !canWrite())) return;
         if (passive) readingPhase = true;
         else {
@@ -438,6 +486,7 @@ public final class MainActivity extends Activity implements BatteryView.Actions 
                 else if (action == CABLE_HOLD) result = AccBackend.setCableHold(first == 1, readHoldPlugin(), second == 1);
                 else if (action == MANUAL_RESUME) result = AccBackend.setManualResume(first == 1, readHoldPlugin());
                 else if (action == START_DAEMON) result = AccBackend.startDaemon();
+                else if (action == TRIP) result = AccBackend.trip(first, second, readHoldPlugin());
                 else if (action == SCHEDULE) result = AccBackend.schedule(at, readHoldPlugin());
                 else result = AccBackend.read();
                 if (!original().contains("lower") && result.upper <= 100 && result.lower <= 100)

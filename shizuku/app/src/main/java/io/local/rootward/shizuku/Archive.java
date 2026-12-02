@@ -6,6 +6,7 @@ import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
 import android.graphics.PointF;
+import android.os.CancellationSignal;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.io.OutputStreamWriter;
@@ -196,7 +197,7 @@ final class Archive extends SQLiteOpenHelper {
   }
 
   private static final String SESSION_COLUMNS =
-      "id,ts,session,pct,temp,ua,plugged,status,charge_uah,interactive";
+      "id,ts,session,pct,temp,ua,plugged,status,charge_uah,interactive,mv";
 
   private static int reported(Cursor c, int column) {
     return c.isNull(column) ? SessionSeries.UNKNOWN : c.getInt(column);
@@ -205,26 +206,29 @@ final class Archive extends SQLiteOpenHelper {
   private static SessionSeries.Sample sessionSample(Cursor c) {
     return new SessionSeries.Sample(c.getLong(0), c.getLong(1), c.getLong(2),
         reported(c, 3), reported(c, 4), reported(c, 5), reported(c, 6),
-        reported(c, 7), reported(c, 8), reported(c, 9));
+        reported(c, 7), reported(c, 8), reported(c, 9), reported(c, 10));
   }
 
-  SessionSeries.Page sessionPage(long until, long beforeId, SessionSeries.Filter filter) {
+  SessionSeries.Page sessionPage(long until, long beforeId, SessionSeries.Filter filter, CancellationSignal signal) {
     SessionSeries.Page page = new SessionSeries.Page(filter, 10);
     // Keep insertion order so an adjusted wall clock cannot connect separate intervals.
     try (Cursor c = getReadableDatabase().rawQuery("SELECT " + SESSION_COLUMNS
         + " FROM samples WHERE id<? AND ts BETWEEN ? AND ? ORDER BY id DESC",
-        new String[]{String.valueOf(beforeId), String.valueOf(until - 30L * 86400000), String.valueOf(until)})) {
-      while (c.moveToNext() && page.addDescending(sessionSample(c))) { }
+        new String[]{String.valueOf(beforeId), String.valueOf(until - 30L * 86400000), String.valueOf(until)}, signal)) {
+      while (c.moveToNext()) {
+        signal.throwIfCanceled();
+        if (!page.addDescending(sessionSample(c))) break;
+      }
     }
     return page;
   }
 
-  ArrayList<SessionSeries.Sample> sessionSamples(SessionSeries.Span span, long fromId) {
+  ArrayList<SessionSeries.Sample> sessionSamples(SessionSeries.Span span, long fromId, CancellationSignal signal) {
     ArrayList<SessionSeries.Sample> out = new ArrayList<>();
     try (Cursor c = getReadableDatabase().rawQuery("SELECT " + SESSION_COLUMNS
         + " FROM samples WHERE id BETWEEN ? AND ? ORDER BY id LIMIT ?",
         new String[]{String.valueOf(Math.max(span.first.id, fromId)), String.valueOf(span.last.id),
-            String.valueOf(SessionSeries.BATCH)})) {
+            String.valueOf(SessionSeries.BATCH)}, signal)) {
       while (c.moveToNext()) out.add(sessionSample(c));
     }
     return out;

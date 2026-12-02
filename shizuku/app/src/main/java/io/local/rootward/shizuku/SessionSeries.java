@@ -19,9 +19,9 @@ final class SessionSeries {
 
   static final class Sample {
     final long id, time, segment;
-    final int percent, temp, current, plug, status, charge, interactive;
+    final int percent, temp, current, plug, status, charge, interactive, mv;
     Sample(long id, long time, long segment, int percent, int temp, int current,
-        int plug, int status, int charge, int interactive) {
+        int plug, int status, int charge, int interactive, int mv) {
       this.id = id;
       this.time = time;
       this.segment = segment;
@@ -32,6 +32,7 @@ final class SessionSeries {
       this.status = status;
       this.charge = charge;
       this.interactive = interactive;
+      this.mv = mv;
     }
 
     boolean follows(Sample older) {
@@ -79,9 +80,12 @@ final class SessionSeries {
     Sample first;
     final Sample last;
     int count = 1;
+    final SessionStats stats = new SessionStats();
     int peak;
-    Span(Sample s) { first = last = s; peak = s.temp; }
+    Span(Sample s) { first = last = s; peak = s.temp; stats.point(s); }
     void prepend(Sample s) {
+      stats.point(s);
+      stats.interval(s, first);
       first = s;
       count++;
       peak = Math.max(peak, s.temp);

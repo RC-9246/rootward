@@ -27,6 +27,19 @@ stat() {
     *) command stat "$@";;
   esac
 }
+# The test runs as shell. Emulate only chown of the fixture's freshly staged directory.
+chown() { [ "$1" = 0:0 ] && [ -d "$2" ] && [ "${2#"$fixture/"}" != "$2" ]; }
+if [ -n "${ROOTWARD_TEST_BUSYBOX:-}" ]; then
+  mkdir -p "$fixture/vr25/busybox"
+  chmod 755 "$fixture/vr25" "$fixture/vr25/busybox"
+  "$ROOTWARD_TEST_BUSYBOX" --install -s "$fixture/vr25/busybox/"
+  if ! command -v sha256sum >/dev/null; then
+    chmod 777 "$fixture/vr25/busybox"
+    if (. "$commands/resume" >/dev/null 2>&1); then exit 1; fi
+    cmp "$old" "$plugin"
+    chmod 755 "$fixture/vr25/busybox"
+  fi
+fi
 acc=test_acc
 test_acc() {
   case "$1 ${2-}" in
@@ -70,4 +83,14 @@ if (. "$commands/schedule" >/dev/null); then exit 1; fi
 rm "$dir/enabled"
 if (. "$commands/resume" >/dev/null); then exit 1; fi
 [ ! -e "$dir/enabled" ]
+if [ "$(id -u)" = 0 ]; then
+  # Fresh installation uses a real hard link. Recent SELinux policies allow
+  # this under su on the dedicated emulator but deny it to an ordinary shell.
+  rm -rf "$dir"
+  rm -f "$plugin"
+  (. "$commands/enable")
+  (. "$commands/snapshot") | grep -qx '@hold_loaded=true'
+  [ -f "$dir/holding" ] && [ -f "$dir/enabled" ]
+  echo 'PASS: first-time plugin installation and readback'
+fi
 echo 'PASS: verified legacy migration, rollback, ownership checks and cancellation'

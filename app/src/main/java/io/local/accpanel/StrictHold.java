@@ -18,6 +18,12 @@ final class StrictHold {
             + "reg() { [ ! -L \"$1\" ] && [ -f \"$1\" ] && [ \"$(stat -c %u \"$1\")\" = 0 ]; }\n"
             + "secure_parent() { [ ! -L \"$1\" ] && [ -d \"$1\" ] || return 1\n"
             + "  case \"$(stat -c %u:%a \"$1\")\" in 0:700|0:750|0:755) return 0;; *) return 1;; esac; }\n"
+            // ACC installs its BusyBox applets for the daemon. Its child shell cannot export
+            // that PATH back to this independently launched root command on older Android.
+            + "applets=/dev/.vr25/busybox\n"
+            + "if secure_parent /dev/.vr25 && secure_parent \"$applets\""
+            + " && [ -x \"$applets/sha256sum\" ] && [ -x \"$applets/mv\" ]; then\n"
+            + "  case $PATH in \"$applets\"|\"$applets\":*) ;; *) PATH=$applets:$PATH; export PATH;; esac\nfi\n"
             + "private_dir() { [ ! -L \"$dir\" ] && [ -d \"$dir\" ] && [ \"$(stat -c %u:%g:%a \"$dir\")\" = 0:0:700 ]"
             + " && reg \"$dir/owner\" && [ \"$(cat \"$dir/owner\")\" = '" + OWNER + "' ]; }\n"
             + "matches_plugin() { reg \"$plugin\" && [ \"$(stat -c %a \"$plugin\")\" = 600 ]"
@@ -54,6 +60,7 @@ final class StrictHold {
             + "if has \"$dir\"; then private_dir || fail '同名控制目录归属未知。'; fi\n";
     private static final String ENABLE =
             "secure_parent \"$plugins\" || fail 'ACC 插件目录不可用或权限异常。'\n"
+            + "command -v sha256sum >/dev/null || fail '缺少 SHA-256 工具。请按 ACC 要求安装 BusyBox 并启动守护进程。'\n"
             + "if has \"$plugin\" && ! valid_plugin && ! legacy_plugin; then fail '同名 ACC 插件无法核对归属。'; fi\n"
             + "[ \"$(\"$acc\" -v | sed '/^$/d')\" = '" + VERSION + "' ] && \"$acc\" -D >/dev/null 2>&1"
             + " || fail '需要已运行的 ACC " + VERSION + "。'\n"

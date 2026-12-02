@@ -31,3 +31,11 @@ java -cp build/tests io.local.rootward.shizuku.OutletPolicyTest
 javac -encoding UTF-8 --release 8 -d build/tests \
   app/src/main/java/io/local/rootward/shizuku/AppBatteryUsage.java tests/AppBatteryUsageTest.java
 java -cp build/tests io.local.rootward.shizuku.AppBatteryUsageTest
+
+javac -encoding UTF-8 --release 8 -cp build/tests -d build/tests \
+  app/src/main/java/io/local/rootward/shizuku/WeeklyWindow.java tests/WeeklyWindowTest.java
+java -cp build/tests io.local.rootward.shizuku.WeeklyWindowTest
+
+javac -encoding UTF-8 --release 8 -cp build/tests -d build/tests \
+  app/src/main/java/io/local/rootward/shizuku/CareEvent.java tests/CareEventTest.java
+java -cp build/tests io.local.rootward.shizuku.CareEventTest

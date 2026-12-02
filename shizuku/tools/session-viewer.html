@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'">
+<title>归根 · 充放电会话</title>
+<style>
+:root {color-scheme:light dark;--paper:#faf9f4;--ink:#203229;--muted:#4e6457;--line:#b8c4b9;--green:#166846;--box:#fffefa}
+@media(prefers-color-scheme:dark){:root{--paper:#16221b;--ink:#e8f2e7;--muted:#bbcbbe;--line:#546b59;--green:#85dfaa;--box:#202e24}}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:1rem/1.6 system-ui,sans-serif}
+main{max-width:56rem;margin:auto;padding:clamp(1rem,4vw,3rem)}
+h1{font-size:clamp(1.75rem,4vw,2.8rem);line-height:1.2}h2{font-size:1.25rem}
+p{margin:.7rem 0}header,section{padding:1rem 0;border-bottom:1px solid var(--line)}
+label{display:block;font-weight:650;margin:.7rem 0 .2rem}input,select{font:inherit;width:100%;min-height:2.75rem;color:var(--ink);border:1px solid var(--line);border-radius:.4rem;background:var(--box);padding:.4rem}
+:focus-visible{outline:3px solid var(--green);outline-offset:2px}
+#status,.sub{color:var(--muted);overflow-wrap:anywhere}
+figure{margin:1.3rem 0}canvas{display:block;width:100%;height:12rem}
+#range{font-weight:650}.ticks{display:flex;justify-content:space-between;gap:1rem;font-size:.9rem;color:var(--muted);flex-wrap:wrap}
+dt{font-weight:650}dd{margin:0 0 .8rem}.controls>div{min-width:0}.controls{display:grid;gap:.8rem;grid-template-columns:1fr 2fr}
+@media(max-width:34rem){.controls{grid-template-columns:1fr}main{padding:1rem}canvas{height:9rem}}
+[hidden]{display:none}
+</style>
+<main>
+<header>
+<h1>充放电会话</h1>
+<p>在归根无 root 版导出最近 30 天 CSV，再选择文件。所有计算在当前页面完成，关闭页面即清除已载入的数据。</p>
+<label for="file">选择归根 CSV</label>
+<input type="file" id="file" accept=".csv,text/csv">
+<p id="status" role="status">等待选择文件。</p>
+</header>
+<div id="report" hidden>
+<section>
+<div class="controls">
+<div><label for="filter">系统充放电状态</label><select id="filter"><option value="all">全部</option><option value="2">正在充电</option><option value="3">正在放电</option><option value="4">未充电</option><option value="5">已充满</option><option value="unknown">未知</option></select></div>
+<div><label for="session">选择会话</label><select id="session"></select></div>
+</div>
+<p class="sub">按导出顺序显示，最近记录在前。采样段、电源或系统充放电状态改变、时间停滞或回拨、相邻记录间隔超过 150 秒时分段。</p>
+</section>
+<div id="detail" hidden>
+<section>
+<h2>会话读数</h2>
+<p id="summary"></p>
+<label for="metric">查看曲线</label>
+<select id="metric"></select>
+<figure>
+<figcaption id="range"></figcaption>
+<canvas id="chart" role="img" aria-labelledby="range" aria-describedby="axes"></canvas>
+<div class="ticks" id="axes"><span id="start"></span><span id="end"></span></div>
+</figure>
+<p class="sub">横轴为本地时间，纵轴按本段可用读数缩放。缺测时断线。电池端净电流为系统上报值，正值表示净流入，负值表示净流出。</p>
+</section>
+<section>
+<h2>屏幕交互状态与电量变化</h2>
+<dl><dt>可交互期间</dt><dd id="active"></dd><dt>不可交互期间</dt><dd id="idle"></dd></dl>
+<p class="sub">按两个端点均属同一交互状态的相邻样本计算电量净变化。每组至少覆盖 5 分钟、3 对样本且净变动至少 2 个百分点。单次跳变超过 5 个百分点的间隔跳过。系统的可交互状态也受锁屏与息屏显示设置影响。</p>
+</section>
+</div>
+</div>
+</main>
+<script>
+'use strict';
+const byId = id => document.getElementById(id);
+const required = ['unix_millis','sampling_segment','battery_percent','temperature_deci_c',
+  'battery_mV','battery_current_uA','android_plugged','android_status'];
+const sources = {0:'使用电池',1:'适配器',2:'USB',4:'无线',8:'底座'};
+const states = {2:'正在充电',3:'正在放电',4:'未充电',5:'已充满'};
+const metrics = {
+  pct:{name:'电量',unit:'%',digits:0}, temp:{name:'电池温度',unit:'°C',digits:1},
+  current:{name:'电池端净电流',unit:'mA',digits:1}, voltage:{name:'电池电压',unit:'mV',digits:0},
+  charge:{name:'电池剩余电荷',unit:'mAh',digits:1}
+};
+let sessions = [], generation = 0;
+function integer(value) {
+  if (value == null || !/^-?\d+$/.test(value.trim())) return null;
+  const n = Number(value);
+  return Number.isSafeInteger(n) ? n : null;
+}
+function parseExport(csv) {
+  const lines = csv.replace(/^\uFEFF/,'').replace(/(?:\r?\n)+$/,'').split(/\r?\n/);
+  const headers = lines.shift().split(',').map(s=>s.trim());
+  if (new Set(headers).size !== headers.length || required.some(name=>!headers.includes(name)))
+    throw new Error('表头与归根电池采样 CSV 不匹配。');
+  const columns = new Map(headers.map((name,i)=>[name,i]));
+  const sessions = [];
+  let previous = null, skipped = 0, samples = 0;
+  for (const line of lines) {
+    const fields = line.split(',');
+    const num = name => integer(fields[columns.get(name)]);
+    const time = num('unix_millis'), segment = num('sampling_segment');
+    if (fields.length !== headers.length || time == null || !Number.isFinite(new Date(time).getTime()) || segment == null) {
+      previous = null; skipped++; continue;
+    }
+    const pct = num('battery_percent'), temp = num('temperature_deci_c'), mv = num('battery_mV');
+    const ua = num('battery_current_uA'), charge = num('remaining_charge_uAh');
+    const row = {time, segment, plug:num('android_plugged'), status:num('android_status'), screen:num('android_interactive'),
+      pct:pct != null && pct>=0 && pct<=100 ? pct : null,
+      temp:temp == null || temp === -2147483648 ? null : temp / 10,
+      voltage:mv>0 ? mv : null, current:ua == null || ua === -2147483648 ? null : ua/1000,
+      charge:charge>0 ? charge/1000 : null};
+    if (!previous || row.segment!==previous.segment || row.plug!==previous.plug ||
+        row.status!==previous.status || time<=previous.time || time-previous.time>150000) sessions.push([]);
+    sessions[sessions.length-1].push(row);
+    previous = row; samples++;
+  }
+  return {sessions,samples,skipped};
+}
+const stamp = t => new Date(t).toLocaleString('zh-CN',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false});
+const duration = ms => (ms/60000).toLocaleString('zh-CN',{maximumFractionDigits:1})+' 分钟';
+function speeds(rows) {
+  const groups = [{ms:0,change:0,pairs:0},{ms:0,change:0,pairs:0}];
+  for (let i=1;i<rows.length;i++) {
+    const a=rows[i-1], b=rows[i], span=b.time-a.time;
+    if (a.screen!==b.screen || (a.screen!==0 && a.screen!==1) || a.pct==null || b.pct==null ||
+        !(a.plug in sources) || (a.status===2 && a.plug===0) || (a.status!==2 && a.status!==3) || span<=0 || span>150000 || Math.abs(b.pct-a.pct)>5) continue;
+    const group=groups[a.screen];
+    group.ms+=span; group.change+=b.pct-a.pct; group.pairs++;
+  }
+  return groups.map(g=>{
+    const observed=duration(g.ms)+'，'+g.pairs+' 对样本';
+    if(g.ms<300000 || g.pairs<3 || Math.abs(g.change)<2) return '有效覆盖 '+observed+'，不足以估算速度。';
+    const speed=(g.change>0?'+':'')+(g.change*3600000/g.ms).toFixed(1);
+    return speed+' 个百分点/小时（'+observed+'）。';
+  });
+}
+function selectSessions() {
+  const filter=byId('filter').value, select=byId('session');
+  select.options.length=0;
+  const options=document.createDocumentFragment();
+  for (let i=sessions.length-1;i>=0;i--) {
+    const first=sessions[i][0], state=states[first.status];
+    if (filter!=='all' && filter!==(state?String(first.status):'unknown')) continue;
+    const label=stamp(first.time)+' · '+(sources[first.plug] || '电源未知')+' · '+(state || '状态未知');
+    options.appendChild(new Option(label,i));
+  }
+  select.appendChild(options);
+  const empty=!select.options.length;
+  if(empty) select.add(new Option('没有符合条件的会话',''));
+  select.disabled=empty; byId('detail').hidden=empty;
+  if(!empty) showSession();
+}
+function selected() {
+  if(byId('report').hidden || byId('detail').hidden) return null;
+  return sessions[Number(byId('session').value)];
+}
+function showSession() {
+  const rows=selected();
+  if (!rows) return;
+  const first=rows[0], last=rows[rows.length-1];
+  const pct=n=> n==null?'未知':n+'%';
+  byId('summary').textContent=stamp(first.time)+' 至 '+stamp(last.time)+'，覆盖 '+duration(last.time-first.time)+'。'+rows.length+' 个样本，电量从 '+pct(first.pct)+' 到 '+pct(last.pct)+'。';
+  const [off,on]=speeds(rows); byId('active').textContent=on; byId('idle').textContent=off;
+  drawChart();
+}
+function drawChart() {
+  const rows=selected();
+  if(!rows) return;
+  const key=byId('metric').value, metric=metrics[key];
+  const canvas=byId('chart'), ctx=canvas.getContext('2d'), w=canvas.clientWidth, h=canvas.clientHeight;
+  if(!w || !h) return;
+  const scale=Math.min(window.devicePixelRatio || 1,3);
+  canvas.width=Math.round(w*scale); canvas.height=Math.round(h*scale);
+  ctx.scale(scale,scale);
+  byId('start').textContent=stamp(rows[0].time); byId('end').textContent=stamp(rows[rows.length-1].time);
+  let lo=Infinity, hi=-Infinity, count=0, first=null, last=null;
+  for(const row of rows) if(row[key]!=null) {
+    const v=row[key]; if (!count) first=v; last=v; count++; lo=Math.min(lo,v);hi=Math.max(hi,v);
+  }
+  const value=n=>Number(n.toFixed(metric.digits))+' '+metric.unit;
+  if(!count){byId('range').textContent=metric.name+'没有可用读数。'; return;}
+  byId('range').textContent=metric.name+' · 最低 '+value(lo)+'，最高 '+value(hi)+'。首末有效值 '+value(first)+' → '+value(last)+'，'+count+'/'+rows.length+' 个样本有读数。';
+  const style=getComputedStyle(document.documentElement);
+  ctx.font=getComputedStyle(document.body).fontSize+' system-ui';
+  const left=Math.min(w*.48,Math.max(ctx.measureText(value(lo)).width,ctx.measureText(value(hi)).width)+10);
+  const right=w-6, top=14,bottom=h-14;
+  ctx.strokeStyle=style.getPropertyValue('--line');ctx.fillStyle=style.getPropertyValue('--muted');
+  ctx.textBaseline='middle';
+  for(const line of (lo===hi?[[value(lo),(top+bottom)/2]]:[[value(hi),top],[value(lo),bottom]])){
+    ctx.fillText(line[0],0,line[1],Math.max(1,left-5));
+    ctx.beginPath();ctx.moveTo(left,line[1]);ctx.lineTo(right,line[1]);ctx.stroke();
+  }
+  const begin=rows[0].time, span=rows[rows.length-1].time-begin;
+  ctx.strokeStyle=ctx.fillStyle=style.getPropertyValue('--green');ctx.lineWidth=2;
+  let previous=null;
+  for(const row of rows) {
+    if(row[key]==null){previous=null; continue;}
+    const x=span?left+(right-left)*(row.time-begin)/span:(left+right)/2;
+    const y=hi===lo?(top+bottom)/2:bottom-(bottom-top)*(row[key]-lo)/(hi-lo);
+    if(previous){ctx.beginPath();ctx.moveTo(previous.x,previous.y);ctx.lineTo(x,y);ctx.stroke();}
+    if(!previous || count<=120){ctx.beginPath();ctx.arc(x,y,2.3,0,Math.PI*2);ctx.fill();}
+    previous={x,y};
+  }
+}
+for(const key of Object.keys(metrics)) {
+  const metric=metrics[key];
+  byId('metric').add(new Option(metric.name+'（'+metric.unit+'）',key));
+}
+byId('file').addEventListener('change',()=>{
+  const version=++generation, file=byId('file').files[0];
+  byId('report').hidden=true; sessions=[];byId('filter').value='all';
+  if(!file){byId('status').textContent='等待选择文件。';return;}
+  byId('status').textContent='正在读取 '+file.name+'…';
+  const reader=new FileReader();
+  reader.onerror=()=>{if(version===generation) byId('status').textContent='读取文件失败，请重新选择。';};
+  reader.onload=()=>{
+    if(version!==generation) return;
+    try {
+      const data=parseExport(reader.result); sessions=data.sessions;
+      byId('status').textContent=file.name+' · '+data.samples+' 个样本，'+sessions.length+' 段会话。'+(data.skipped?'跳过 '+data.skipped+' 行无效记录。':'');
+      byId('report').hidden=!sessions.length;
+      selectSessions();
+    } catch(error){byId('status').textContent=error.message;}
+  };
+  reader.readAsText(file,'utf-8');
+});
+byId('filter').addEventListener('change',selectSessions);byId('session').addEventListener('change',showSession);
+byId('metric').addEventListener('change',drawChart);window.addEventListener('resize',drawChart);
+const scheme=window.matchMedia('(prefers-color-scheme: dark)');
+if(scheme.addEventListener) scheme.addEventListener('change',drawChart);
+</script>
+</html>

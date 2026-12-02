@@ -40,7 +40,12 @@ final class BoostSetup {
   }
 
   private static void pick(Activity a, SharedPreferences p, LocalDate day, Runnable refresh) {
-    LocalTime initial = LocalTime.now().plusMinutes(5);
+    chooseTime(a, LocalTime.now().plusMinutes(5), (hour, minute) -> confirmOnce(a, p, day.atTime(hour, minute), refresh));
+  }
+
+  interface TimeSelection { boolean selected(int hour, int minute); }
+
+  static void chooseTime(Activity a, LocalTime initial, TimeSelection selection) {
     AlertDialog.Builder builder = new AlertDialog.Builder(a);
     TimePicker picker = new TimePicker(builder.getContext());
     picker.setIs24HourView(true);
@@ -68,32 +73,36 @@ final class BoostSetup {
     next.setOnClickListener(v -> {
       picker.clearFocus();
       if (Build.VERSION.SDK_INT >= 26 && !picker.validateInput()) return;
-      LocalDateTime time = day.atTime(picker.getHour(), picker.getMinute());
-      ZoneId zone = ZoneId.systemDefault();
-      Instant now = Instant.now();
-      for (ZoneOffset offset : zone.getRules().getValidOffsets(time)) {
-        long start = time.toInstant(offset).toEpochMilli();
-        if (start <= now.toEpochMilli()) continue;
-        int lo = p.getInt("low", 50), hi = p.getInt("high", 75), heat = p.getInt("heat", 40);
-        dialog.dismiss();
-        new AlertDialog.Builder(a).setTitle("确认本轮预约")
-            .setMessage(BoostPlan.window(start) + "（" + zone + "）。温度允许时，窗口内可提前补到原上限 "
-                + hi + "%。到上限、自然回落到下限或窗口结束即恢复常规策略。"
-                + "仅用提醒时请按通知接电或拔线，系统休眠可能延迟通知与硬件操作。")
-            .setNegativeButton("取消", null).setPositiveButton("保存预约", (d, w) -> {
-              if (!eligible(p, Reading.now(a)) || BoostPlan.start(p) != 0
-                  || lo != p.getInt("low", 50) || hi != p.getInt("high", 75)
-                  || heat != p.getInt("heat", 40) || start <= System.currentTimeMillis()) {
-                Toast.makeText(a, "当前阶段或时间已改变，请重新选择。", Toast.LENGTH_LONG).show();
-                refresh.run();
-                return;
-              }
-              BoostPlan.save(p, start);
-              refresh.run();
-            }).show();
-        return;
-      }
-      Toast.makeText(a, "请选择当天尚未经过、在本地时区有效的时间。", Toast.LENGTH_LONG).show();
+      int hour = picker.getHour(), minute = picker.getMinute();
+      if (selection.selected(hour, minute)) dialog.dismiss();
     });
+  }
+
+  private static boolean confirmOnce(Activity a, SharedPreferences p, LocalDateTime time, Runnable refresh) {
+    ZoneId zone = ZoneId.systemDefault();
+    Instant now = Instant.now();
+    for (ZoneOffset offset : zone.getRules().getValidOffsets(time)) {
+      long start = time.toInstant(offset).toEpochMilli();
+      if (start <= now.toEpochMilli()) continue;
+      int lo = p.getInt("low", 50), hi = p.getInt("high", 75), heat = p.getInt("heat", 40);
+      new AlertDialog.Builder(a).setTitle("确认本轮预约")
+          .setMessage(BoostPlan.window(start) + "（" + zone + "）。温度允许时，窗口内可提前补到原上限 "
+              + hi + "%。到上限、自然回落到下限或窗口结束即恢复常规策略。"
+              + "仅用提醒时请按通知接电或拔线，系统休眠可能延迟通知与硬件操作。")
+          .setNegativeButton("取消", null).setPositiveButton("保存预约", (d, w) -> {
+            if (!eligible(p, Reading.now(a)) || BoostPlan.start(p) != 0
+                || lo != p.getInt("low", 50) || hi != p.getInt("high", 75)
+                || heat != p.getInt("heat", 40) || start <= System.currentTimeMillis()) {
+              Toast.makeText(a, "当前阶段或时间已改变，请重新选择。", Toast.LENGTH_LONG).show();
+              refresh.run();
+              return;
+            }
+            BoostPlan.save(p, start);
+            refresh.run();
+          }).show();
+      return true;
+    }
+    Toast.makeText(a, "请选择当天尚未经过、在本地时区有效的时间。", Toast.LENGTH_LONG).show();
+    return false;
   }
 }

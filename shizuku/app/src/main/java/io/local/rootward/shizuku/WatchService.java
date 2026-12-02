@@ -16,7 +16,7 @@ public final class WatchService extends Service {
   private int lastLevel = -2, lastPlug = -2, lastStatus = -2, lastTemp = Integer.MIN_VALUE;
   private long lastSaved;
   private boolean lastInteractive;
-  private boolean registered;
+  private boolean registered, noBattery;
   static boolean running;
   private final Runnable timer =
       new Runnable() {
@@ -77,7 +77,7 @@ public final class WatchService extends Service {
     SharedPreferences p = ObserverApp.prefs(this);
     getSystemService(NotificationManager.class).cancel(RestoreWatch.RECOVERY_NOTICE);
     if ((i != null && "stop".equals(i.getAction())) || !p.getBoolean("watch", false)) {
-      BoostPlan.clear(p.edit()).putBoolean("watch", false).putBoolean("cruise", false).apply();
+      WeeklyPlan.disable(BoostPlan.clear(p.edit())).putBoolean("watch", false).putBoolean("cruise", false).apply();
       getSystemService(NotificationManager.class).cancel(BoostPlan.NOTICE);
       startForeground(31, notice(STATUS, "归根正在停止记录", "检查本次巡航和充电插座状态", true));
       int[] remaining = {2};
@@ -107,11 +107,25 @@ public final class WatchService extends Service {
     if (!p.getBoolean("watch", false)) return;
     Reading r = Reading.now(this);
     if (r == null) {
+      CareEvents.system(this, segment, null);
       AutomationSignal.publish(this, p, p.getInt("phase", ChargePhase.FILL), -1,
           p.getInt("low", 50), p.getInt("high", 75), Integer.MIN_VALUE, false);
       cruise.sample();
+      if (!noBattery) {
+        noBattery = true;
+        lastSaved = 0;
+        getSystemService(NotificationManager.class).notify(31,
+            notice(STATUS, "归根 · 等待电池读数", "系统当前未报告可用的电池", true));
+        CareWidget.refresh(this);
+        sendBroadcast(new Intent(UPDATE).setPackage(getPackageName()));
+      }
       return;
     }
+    if (noBattery) {
+      noBattery = false;
+      segment = r.time;
+    }
+    CareEvents.system(this, segment, r);
     int lo = p.getInt("low", 50), hi = p.getInt("high", 75), hot = p.getInt("heat", 40);
     int old = p.getInt("phase", 0), phase = ChargePhase.sample(old, r.level, lo, hi);
     boolean thermal = p.getBoolean("thermal", false);
@@ -145,6 +159,7 @@ public final class WatchService extends Service {
               false));
     } else if (thermal && r.temp != Integer.MIN_VALUE && r.temp <= (hot - 2) * 10)
       p.edit().putBoolean("thermal", false).apply();
+    WeeklyPlan.observe(p, r.time, phase, r.level);
     boolean boost = checkBoost(p, r, phase, lo, hi, hardware);
     AutomationSignal.publish(this, p, phase, r.level, lo, hi, r.temp, boost);
     cruise.sample();

@@ -1,0 +1,651 @@
+{
+  "apks": {
+    "Rootward-1.8": "38e50807adefd26ff41a524f5aba98871bca2e4618da8463c7826d6dded4d926",
+    "Rootward-Shizuku-1.5": "da6f56eb7b29d29353a8e5f4d5fced971b30d567e859fd6c137eef677ba29a9b"
+  },
+  "observer": {
+    "artifact": "Rootward-Shizuku-1.5.apk",
+    "sha256": "da6f56eb7b29d29353a8e5f4d5fced971b30d567e859fd6c137eef677ba29a9b",
+    "editions": {
+      "emulator-5576": {
+        "serial": "emulator-5576",
+        "system": "google/sdk_gphone16k_arm64/emu64a16k:17/CP41.260831.015/16516427:userdebug/dev-keys",
+        "rounds": [
+          {
+            "round": 1,
+            "from": "2026-12-02T19:02:42+08:00",
+            "to": "2026-12-02T19:04:11+08:00",
+            "checks": [
+              "version-before-replacement",
+              "reset-to-49",
+              "75-ceiling",
+              "62-wait",
+              "cable-off",
+              "cable-on",
+              "installed",
+              "package-replaced-kept-wait",
+              "cold-process-restart-kept-wait",
+              "manual-resume",
+              "fault-blocks-manual",
+              "fault-latch-restarted-unknown",
+              "healthy-restores-manual",
+              "manual-expires-at-upper",
+              "51-waits",
+              "overheat-at-lower",
+              "normal-at-exact-lower",
+              "heat-41C-pauses",
+              "39C-keeps-thermal-latch",
+              "38C-releases-thermal-latch",
+              "absent-battery",
+              "absent-battery-foreground-notice",
+              "battery-restored",
+              "foreground-notice-posted",
+              "plan-setup-upper",
+              "plan-setup-wait",
+              "future-plan-keeps-wait",
+              "scheduled-and-cancelled",
+              "ROUND_PASS"
+            ]
+          },
+          {
+            "round": 2,
+            "from": "2026-12-02T19:04:11+08:00",
+            "to": "2026-12-02T19:05:10+08:00",
+            "checks": [
+              "version-before-replacement",
+              "reset-to-49",
+              "75-ceiling",
+              "62-wait",
+              "cable-off",
+              "cable-on",
+              "installed",
+              "package-replaced-kept-wait",
+              "cold-process-restart-kept-wait",
+              "manual-resume",
+              "fault-blocks-manual",
+              "fault-latch-restarted-unknown",
+              "healthy-restores-manual",
+              "manual-expires-at-upper",
+              "51-waits",
+              "dead-at-lower",
+              "normal-at-exact-lower",
+              "heat-41C-pauses",
+              "39C-keeps-thermal-latch",
+              "38C-releases-thermal-latch",
+              "absent-battery",
+              "absent-battery-foreground-notice",
+              "battery-restored",
+              "foreground-notice-posted",
+              "monitoring-with-notifications-denied",
+              "notification-permission-restored",
+              "power-diagnostic",
+              "ROUND_PASS"
+            ]
+          },
+          {
+            "round": 3,
+            "from": "2026-12-02T19:05:10+08:00",
+            "to": "2026-12-02T19:05:55+08:00",
+            "checks": [
+              "version-before-replacement",
+              "reset-to-49",
+              "75-ceiling",
+              "62-wait",
+              "cable-off",
+              "cable-on",
+              "installed",
+              "package-replaced-kept-wait",
+              "cold-process-restart-kept-wait",
+              "manual-resume",
+              "fault-blocks-manual",
+              "fault-latch-restarted-unknown",
+              "healthy-restores-manual",
+              "manual-expires-at-upper",
+              "51-waits",
+              "failure-at-lower",
+              "normal-at-exact-lower",
+              "heat-41C-pauses",
+              "39C-keeps-thermal-latch",
+              "38C-releases-thermal-latch",
+              "absent-battery",
+              "absent-battery-foreground-notice",
+              "battery-restored",
+              "foreground-notice-posted",
+              "history-count",
+              "event-journal-shows-policy-and-os",
+              "ROUND_PASS"
+            ]
+          },
+          {
+            "round": 4,
+            "from": "2026-12-02T19:05:56+08:00",
+            "to": "2026-12-02T19:07:21+08:00",
+            "checks": [
+              "version-before-replacement",
+              "reset-to-49",
+              "75-ceiling",
+              "62-wait",
+              "cable-off",
+              "cable-on",
+              "installed",
+              "package-replaced-kept-wait",
+              "cold-process-restart-kept-wait",
+              "manual-resume",
+              "fault-blocks-manual",
+              "fault-latch-restarted-unknown",
+              "healthy-restores-manual",
+              "manual-expires-at-upper",
+              "51-waits",
+              "overvoltage-at-lower",
+              "normal-at-exact-lower",
+              "heat-41C-pauses",
+              "39C-keeps-thermal-latch",
+              "38C-releases-thermal-latch",
+              "absent-battery",
+              "absent-battery-foreground-notice",
+              "battery-restored",
+              "foreground-notice-posted",
+              "plan-setup-upper",
+              "plan-setup-wait",
+              "future-plan-keeps-wait",
+              "scheduled-and-cancelled",
+              "weekly-plan-saved-via-ui",
+              "weekly-rule-before-window",
+              "weekly-window-opens",
+              "weekly-window-survives-cold-restart",
+              "weekly-window-health-veto",
+              "weekly-window-health-recovers",
+              "weekly-window-expires",
+              "weekly-rule-disabled",
+              "ROUND_PASS"
+            ]
+          },
+          {
+            "round": 5,
+            "from": "2026-12-02T19:07:21+08:00",
+            "to": "2026-12-02T19:07:54+08:00",
+            "checks": [
+              "version-before-replacement",
+              "reset-to-49",
+              "75-ceiling",
+              "62-wait",
+              "cable-off",
+              "cable-on",
+              "installed",
+              "package-replaced-kept-wait",
+              "cold-process-restart-kept-wait",
+              "manual-resume",
+              "fault-blocks-manual",
+              "fault-latch-restarted-unknown",
+              "healthy-restores-manual",
+              "manual-expires-at-upper",
+              "51-waits",
+              "overheat-at-lower",
+              "normal-at-exact-lower",
+              "heat-41C-pauses",
+              "39C-keeps-thermal-latch",
+              "38C-releases-thermal-latch",
+              "absent-battery",
+              "absent-battery-foreground-notice",
+              "battery-restored",
+              "foreground-notice-posted",
+              "explicit-stop",
+              "ROUND_PASS"
+            ]
+          }
+        ]
+      },
+      "emulator-5580": {
+        "serial": "emulator-5580",
+        "system": "google/sdk_google_phone_arm64/generic_arm64:7.0/NYC/8695085:userdebug/dev-keys",
+        "rounds": [
+          {
+            "round": 1,
+            "from": "2026-11-28T11:34:14+08:00",
+            "to": "2026-11-28T11:35:44+08:00",
+            "checks": [
+              "version-before-replacement",
+              "reset-to-49",
+              "75-ceiling",
+              "62-wait",
+              "cable-off",
+              "cable-on",
+              "installed",
+              "package-replaced-kept-wait",
+              "cold-process-restart-kept-wait",
+              "manual-resume",
+              "fault-blocks-manual",
+              "fault-latch-restarted-unknown",
+              "healthy-restores-manual",
+              "manual-expires-at-upper",
+              "51-waits",
+              "overheat-at-lower",
+              "normal-at-exact-lower",
+              "api24-platform-overheat-holds",
+              "api24-normal-health-recovers",
+              "api24-temperature-static-25C",
+              "absent-battery",
+              "absent-battery-foreground-notice",
+              "battery-restored",
+              "foreground-notice-posted",
+              "plan-setup-upper",
+              "plan-setup-wait",
+              "future-plan-keeps-wait",
+              "scheduled-and-cancelled",
+              "ROUND_PASS"
+            ]
+          },
+          {
+            "round": 2,
+            "from": "2026-12-02T18:38:07+08:00",
+            "to": "2026-12-02T18:39:09+08:00",
+            "checks": [
+              "version-before-replacement",
+              "reset-to-49",
+              "75-ceiling",
+              "62-wait",
+              "cable-off",
+              "cable-on",
+              "installed",
+              "package-replaced-kept-wait",
+              "cold-process-restart-kept-wait",
+              "manual-resume",
+              "fault-blocks-manual",
+              "fault-latch-restarted-unknown",
+              "healthy-restores-manual",
+              "manual-expires-at-upper",
+              "51-waits",
+              "dead-at-lower",
+              "normal-at-exact-lower",
+              "api24-platform-overheat-holds",
+              "api24-normal-health-recovers",
+              "api24-temperature-static-25C",
+              "absent-battery",
+              "absent-battery-foreground-notice",
+              "battery-restored",
+              "foreground-notice-posted",
+              "power-diagnostic",
+              "ROUND_PASS"
+            ]
+          },
+          {
+            "round": 3,
+            "from": "2026-12-02T18:39:09+08:00",
+            "to": "2026-12-02T18:40:38+08:00",
+            "checks": [
+              "version-before-replacement",
+              "reset-to-49",
+              "75-ceiling",
+              "62-wait",
+              "cable-off",
+              "cable-on",
+              "installed",
+              "package-replaced-kept-wait",
+              "cold-process-restart-kept-wait",
+              "manual-resume",
+              "fault-blocks-manual",
+              "fault-latch-restarted-unknown",
+              "healthy-restores-manual",
+              "manual-expires-at-upper",
+              "51-waits",
+              "failure-at-lower",
+              "normal-at-exact-lower",
+              "api24-platform-overheat-holds",
+              "api24-normal-health-recovers",
+              "api24-temperature-static-25C",
+              "absent-battery",
+              "absent-battery-foreground-notice",
+              "battery-restored",
+              "foreground-notice-posted",
+              "history-count",
+              "event-journal-shows-policy-and-os",
+              "ROUND_PASS"
+            ]
+          },
+          {
+            "round": 4,
+            "from": "2026-12-02T18:40:38+08:00",
+            "to": "2026-12-02T18:43:08+08:00",
+            "checks": [
+              "version-before-replacement",
+              "reset-to-49",
+              "75-ceiling",
+              "62-wait",
+              "cable-off",
+              "cable-on",
+              "installed",
+              "package-replaced-kept-wait",
+              "cold-process-restart-kept-wait",
+              "manual-resume",
+              "fault-blocks-manual",
+              "fault-latch-restarted-unknown",
+              "healthy-restores-manual",
+              "manual-expires-at-upper",
+              "51-waits",
+              "overvoltage-at-lower",
+              "normal-at-exact-lower",
+              "api24-platform-overheat-holds",
+              "api24-normal-health-recovers",
+              "api24-temperature-static-25C",
+              "absent-battery",
+              "absent-battery-foreground-notice",
+              "battery-restored",
+              "foreground-notice-posted",
+              "plan-setup-upper",
+              "plan-setup-wait",
+              "future-plan-keeps-wait",
+              "scheduled-and-cancelled",
+              "weekly-plan-saved-via-ui",
+              "weekly-rule-before-window",
+              "weekly-window-opens",
+              "weekly-window-survives-cold-restart",
+              "weekly-window-health-veto",
+              "weekly-window-health-recovers",
+              "weekly-window-expires",
+              "weekly-rule-disabled",
+              "ROUND_PASS"
+            ]
+          },
+          {
+            "round": 5,
+            "from": "2026-12-02T18:43:09+08:00",
+            "to": "2026-12-02T18:44:17+08:00",
+            "checks": [
+              "version-before-replacement",
+              "reset-to-49",
+              "75-ceiling",
+              "62-wait",
+              "cable-off",
+              "cable-on",
+              "installed",
+              "package-replaced-kept-wait",
+              "cold-process-restart-kept-wait",
+              "manual-resume",
+              "fault-blocks-manual",
+              "fault-latch-restarted-unknown",
+              "healthy-restores-manual",
+              "manual-expires-at-upper",
+              "51-waits",
+              "overheat-at-lower",
+              "normal-at-exact-lower",
+              "api24-platform-overheat-holds",
+              "api24-normal-health-recovers",
+              "api24-temperature-static-25C",
+              "absent-battery",
+              "absent-battery-foreground-notice",
+              "battery-restored",
+              "foreground-notice-posted",
+              "explicit-stop",
+              "ROUND_PASS"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "rounds": [
+    {
+      "round": 1,
+      "acc": {
+        "host": {
+          "round": 1,
+          "environment": "host",
+          "sha256": "38e50807adefd26ff41a524f5aba98871bca2e4618da8463c7826d6dded4d926",
+          "seconds": 9.8,
+          "result": "PASS"
+        },
+        "emulator-5572": {
+          "round": 1,
+          "environment": "emulator-5572",
+          "sha256": "38e50807adefd26ff41a524f5aba98871bca2e4618da8463c7826d6dded4d926",
+          "duration_seconds": 207.3,
+          "result": "PASS",
+          "api": "google/sdk_gphone16k_arm64/emu64a16k:17/CP41.260831.015/16516427:userdebug/dev-keys",
+          "landscape_pixels": [
+            1440,
+            720
+          ],
+          "scale": "1.0"
+        },
+        "emulator-5592": {
+          "round": 1,
+          "environment": "emulator-5592",
+          "sha256": "38e50807adefd26ff41a524f5aba98871bca2e4618da8463c7826d6dded4d926",
+          "seconds": 101.4,
+          "result": "PASS"
+        }
+      },
+      "https_requests": 13,
+      "canary_display": [
+        "portrait: io.local.accpanel displayed",
+        "portrait: io.local.rootward.shizuku displayed",
+        "large-landscape: io.local.accpanel displayed",
+        "large-landscape: io.local.rootward.shizuku displayed"
+      ]
+    },
+    {
+      "round": 2,
+      "acc": {
+        "host": {
+          "round": 2,
+          "environment": "host",
+          "sha256": "38e50807adefd26ff41a524f5aba98871bca2e4618da8463c7826d6dded4d926",
+          "seconds": 11.5,
+          "result": "PASS"
+        },
+        "emulator-5572": {
+          "round": 2,
+          "environment": "emulator-5572",
+          "sha256": "38e50807adefd26ff41a524f5aba98871bca2e4618da8463c7826d6dded4d926",
+          "duration_seconds": 112.8,
+          "result": "PASS",
+          "api": "google/sdk_gphone16k_arm64/emu64a16k:17/CP41.260831.015/16516427:userdebug/dev-keys",
+          "landscape_pixels": [
+            1440,
+            720
+          ],
+          "scale": "1.3"
+        },
+        "emulator-5592": {
+          "round": 2,
+          "environment": "emulator-5592",
+          "sha256": "38e50807adefd26ff41a524f5aba98871bca2e4618da8463c7826d6dded4d926",
+          "seconds": 99.1,
+          "result": "PASS"
+        }
+      },
+      "https_requests": 13,
+      "canary_display": [
+        "portrait: io.local.accpanel displayed",
+        "portrait: io.local.rootward.shizuku displayed",
+        "large-landscape: io.local.accpanel displayed",
+        "large-landscape: io.local.rootward.shizuku displayed"
+      ]
+    },
+    {
+      "round": 3,
+      "acc": {
+        "host": {
+          "round": 3,
+          "environment": "host",
+          "sha256": "38e50807adefd26ff41a524f5aba98871bca2e4618da8463c7826d6dded4d926",
+          "seconds": 12.0,
+          "result": "PASS"
+        },
+        "emulator-5572": {
+          "round": 3,
+          "environment": "emulator-5572",
+          "sha256": "38e50807adefd26ff41a524f5aba98871bca2e4618da8463c7826d6dded4d926",
+          "duration_seconds": 56.9,
+          "result": "PASS",
+          "api": "google/sdk_gphone16k_arm64/emu64a16k:17/CP41.260831.015/16516427:userdebug/dev-keys",
+          "landscape_pixels": [
+            1440,
+            720
+          ],
+          "scale": "1.5"
+        },
+        "emulator-5592": {
+          "round": 3,
+          "environment": "emulator-5592",
+          "sha256": "38e50807adefd26ff41a524f5aba98871bca2e4618da8463c7826d6dded4d926",
+          "seconds": 105.7,
+          "result": "PASS"
+        }
+      },
+      "https_requests": 13,
+      "canary_display": [
+        "portrait: io.local.accpanel displayed",
+        "portrait: io.local.rootward.shizuku displayed",
+        "large-landscape: io.local.accpanel displayed",
+        "large-landscape: io.local.rootward.shizuku displayed"
+      ]
+    },
+    {
+      "round": 4,
+      "acc": {
+        "host": {
+          "round": 4,
+          "environment": "host",
+          "sha256": "38e50807adefd26ff41a524f5aba98871bca2e4618da8463c7826d6dded4d926",
+          "seconds": 11.1,
+          "result": "PASS"
+        },
+        "emulator-5572": {
+          "round": 4,
+          "environment": "emulator-5572",
+          "sha256": "38e50807adefd26ff41a524f5aba98871bca2e4618da8463c7826d6dded4d926",
+          "duration_seconds": 36.5,
+          "result": "PASS",
+          "api": "google/sdk_gphone16k_arm64/emu64a16k:17/CP41.260831.015/16516427:userdebug/dev-keys",
+          "landscape_pixels": [
+            1440,
+            720
+          ],
+          "scale": "1.8"
+        },
+        "emulator-5592": {
+          "round": 4,
+          "environment": "emulator-5592",
+          "sha256": "38e50807adefd26ff41a524f5aba98871bca2e4618da8463c7826d6dded4d926",
+          "seconds": 111.0,
+          "result": "PASS"
+        }
+      },
+      "https_requests": 13,
+      "canary_display": [
+        "portrait: io.local.accpanel displayed",
+        "portrait: io.local.rootward.shizuku displayed",
+        "large-landscape: io.local.accpanel displayed",
+        "large-landscape: io.local.rootward.shizuku displayed"
+      ]
+    },
+    {
+      "round": 5,
+      "acc": {
+        "host": {
+          "round": 5,
+          "environment": "host",
+          "sha256": "38e50807adefd26ff41a524f5aba98871bca2e4618da8463c7826d6dded4d926",
+          "seconds": 11.6,
+          "result": "PASS"
+        },
+        "emulator-5572": {
+          "round": 5,
+          "environment": "emulator-5572",
+          "sha256": "38e50807adefd26ff41a524f5aba98871bca2e4618da8463c7826d6dded4d926",
+          "duration_seconds": 45.8,
+          "result": "PASS",
+          "api": "google/sdk_gphone16k_arm64/emu64a16k:17/CP41.260831.015/16516427:userdebug/dev-keys",
+          "landscape_pixels": [
+            1440,
+            720
+          ],
+          "scale": "2.0"
+        },
+        "emulator-5592": {
+          "round": 5,
+          "environment": "emulator-5592",
+          "sha256": "38e50807adefd26ff41a524f5aba98871bca2e4618da8463c7826d6dded4d926",
+          "seconds": 81.4,
+          "result": "PASS"
+        }
+      },
+      "https_requests": 13,
+      "canary_display": [
+        "portrait: io.local.accpanel displayed",
+        "portrait: io.local.rootward.shizuku displayed",
+        "large-landscape: io.local.accpanel displayed",
+        "large-landscape: io.local.rootward.shizuku displayed"
+      ]
+    }
+  ],
+  "event_history": [
+    "AVD google/sdk_gphone16k_arm64/emu64a16k:17/CP41.260831.015/16516427:userdebug/dev-keys Physical size: 1080x2240 Physical density: 420",
+    "APK SHA256 da6f56eb7b29d29353a8e5f4d5fced971b30d567e859fd6c137eef677ba29a9b",
+    "2026-11-28T03:35:13+00:00 0 verified 1.4 baseline ready",
+    "2026-11-28T03:36:10+00:00 0 1.4 upgrade kept original sample and installed APK hash matches",
+    "2026-11-28T03:36:18+00:00 1 75→62 unplug and replug deduplicated; fault→cold relaunch→healthy; 50 allows; 45°C pauses and 37°C resumes",
+    "2026-11-28T03:36:19+00:00 1 retention ≤500 + older than 30 days pruned",
+    "2026-11-28T03:36:35+00:00 1 reached history from app and opened previous page",
+    "2026-11-28T03:36:41+00:00 2 75→62 unplug and replug deduplicated; fault→cold relaunch→healthy; 50 allows; 45°C pauses and 37°C resumes",
+    "2026-11-28T03:36:41+00:00 2 retention ≤500 + older than 30 days pruned",
+    "2026-11-28T03:36:55+00:00 2 reached history from app and opened previous page",
+    "2026-11-28T03:36:59+00:00 3 75→62 unplug and replug deduplicated; fault→cold relaunch→healthy; 50 allows; 45°C pauses and 37°C resumes",
+    "2026-11-28T03:37:00+00:00 3 retention ≤500 + older than 30 days pruned",
+    "2026-11-28T03:37:12+00:00 3 reached history from app and opened previous page",
+    "2026-11-28T03:37:15+00:00 4 75→62 unplug and replug deduplicated; fault→cold relaunch→healthy; 50 allows; 45°C pauses and 37°C resumes",
+    "2026-11-28T03:37:15+00:00 4 retention ≤500 + older than 30 days pruned",
+    "2026-11-28T03:37:27+00:00 4 reached history from app and opened previous page",
+    "2026-11-28T03:37:29+00:00 5 75→62 unplug and replug deduplicated; fault→cold relaunch→healthy; 50 allows; 45°C pauses and 37°C resumes",
+    "2026-11-28T03:37:29+00:00 5 retention ≤500 + older than 30 days pruned",
+    "2026-11-28T03:37:41+00:00 5 reached history from app and opened previous page",
+    "ALL DEVICE HISTORY TESTS PASSED"
+  ],
+  "widget": [
+    "PASS widget 1: ('58%   25.0 °C', '正在充电 · 等待回落 · 50–75%') -> ('—   —', '电池读数未知 · 等待有效读数 · 50–75%') -> ('58%   25.0 °C', '正在充电 · 等待回落 · 50–75%')",
+    "PASS widget 2: ('59%   25.0 °C', '正在充电 · 等待回落 · 50–75%') -> ('—   —', '电池读数未知 · 等待有效读数 · 50–75%') -> ('59%   25.0 °C', '正在充电 · 等待回落 · 50–75%')",
+    "PASS widget 3: ('60%   25.0 °C', '正在充电 · 等待回落 · 50–75%') -> ('—   —', '电池读数未知 · 等待有效读数 · 50–75%') -> ('60%   25.0 °C', '正在充电 · 等待回落 · 50–75%')",
+    "PASS widget 4: ('61%   25.0 °C', '正在充电 · 等待回落 · 50–75%') -> ('—   —', '电池读数未知 · 等待有效读数 · 50–75%') -> ('61%   25.0 °C', '正在充电 · 等待回落 · 50–75%')",
+    "PASS widget 5: ('62%   25.0 °C', '正在充电 · 等待回落 · 50–75%') -> ('—   —', '电池读数未知 · 等待有效读数 · 50–75%') -> ('62%   25.0 °C', '正在充电 · 等待回落 · 50–75%')"
+  ],
+  "canary": [
+    "io.local.rootward.shizuku da6f56eb7b29d29353a8e5f4d5fced971b30d567e859fd6c137eef677ba29a9b",
+    "io.local.accpanel 38e50807adefd26ff41a524f5aba98871bca2e4618da8463c7826d6dded4d926",
+    "PASS Canary display 1",
+    "PASS Canary display 2",
+    "PASS Canary display 3",
+    "PASS Canary display 4",
+    "PASS Canary display 5",
+    "google/sdk_gphone16k_arm64/emu64a16k:CANARY/ZP11.261016.008/16754936:userdebug/dev-keys 16384",
+    "PASS Shizuku reports shell UID 2000",
+    "PASS apps power estimate read through Binder"
+  ],
+  "offline_viewer_sha256": "71dc2f7be954c075608e4d1ae2d8179474dac9009f8dac9a56af66ccb3c0257c",
+  "offline_viewer": {
+    "320": [
+      "PASS round 1 · current, legacy (8/9), gaps, supply, state, rollback, duplicates, missing, ranges, rates, file errors, visible curve and viewport. width=320",
+      "PASS round 2 · current, legacy (8/9), gaps, supply, state, rollback, duplicates, missing, ranges, rates, file errors, visible curve and viewport. width=320",
+      "PASS round 3 · current, legacy (8/9), gaps, supply, state, rollback, duplicates, missing, ranges, rates, file errors, visible curve and viewport. width=320",
+      "PASS round 4 · current, legacy (8/9), gaps, supply, state, rollback, duplicates, missing, ranges, rates, file errors, visible curve and viewport. width=320",
+      "PASS round 5 · current, legacy (8/9), gaps, supply, state, rollback, duplicates, missing, ranges, rates, file errors, visible curve and viewport. width=320",
+      "ALL FIVE PASSED"
+    ],
+    "360": [
+      "PASS round 1 · current, legacy (8/9), gaps, supply, state, rollback, duplicates, missing, ranges, rates, file errors, visible curve and viewport. width=360",
+      "PASS round 2 · current, legacy (8/9), gaps, supply, state, rollback, duplicates, missing, ranges, rates, file errors, visible curve and viewport. width=360",
+      "PASS round 3 · current, legacy (8/9), gaps, supply, state, rollback, duplicates, missing, ranges, rates, file errors, visible curve and viewport. width=360",
+      "PASS round 4 · current, legacy (8/9), gaps, supply, state, rollback, duplicates, missing, ranges, rates, file errors, visible curve and viewport. width=360",
+      "PASS round 5 · current, legacy (8/9), gaps, supply, state, rollback, duplicates, missing, ranges, rates, file errors, visible curve and viewport. width=360",
+      "ALL FIVE PASSED"
+    ],
+    "860": [
+      "PASS round 1 · current, legacy (8/9), gaps, supply, state, rollback, duplicates, missing, ranges, rates, file errors, visible curve and viewport. width=860",
+      "PASS round 2 · current, legacy (8/9), gaps, supply, state, rollback, duplicates, missing, ranges, rates, file errors, visible curve and viewport. width=860",
+      "PASS round 3 · current, legacy (8/9), gaps, supply, state, rollback, duplicates, missing, ranges, rates, file errors, visible curve and viewport. width=860",
+      "PASS round 4 · current, legacy (8/9), gaps, supply, state, rollback, duplicates, missing, ranges, rates, file errors, visible curve and viewport. width=860",
+      "PASS round 5 · current, legacy (8/9), gaps, supply, state, rollback, duplicates, missing, ranges, rates, file errors, visible curve and viewport. width=860",
+      "ALL FIVE PASSED"
+    ]
+  }
+}

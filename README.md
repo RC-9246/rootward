@@ -4,14 +4,16 @@ Rootward is an Android battery-care app with a Chinese interface. The ACC editio
 
 | 安装包 | 适合哪台手机 | 能做什么 |
 | --- | --- | --- |
-| [归根 1.7 · ACC 版](https://raw.githubusercontent.com/RC-9246/rootward/downloads/v1.7/Rootward-1.7.apk) | 已 root、内核支持停充 | 通过 ACC 控制真实充电，设置电量和温度区间，跨插拔保持停充，或手动、预约提前补电一次。 |
-| [归根 · Shizuku 1.4](https://raw.githubusercontent.com/RC-9246/rootward/downloads/v1.7/Rootward-Shizuku-1.4.apk) | 无 root，Shizuku 可选 | 跨插拔提醒、手动与预约补电、容量分析、养护方案、桌面组件和可选的 Home Assistant 插座控制。授权 Shizuku 后可读驱动和系统应用耗电，兼容机型可直接限充。 |
+| [归根 1.8 · ACC 版](https://raw.githubusercontent.com/RC-9246/rootward/downloads/v1.8/Rootward-1.8.apk) | 已 root、内核支持停充 | 通过 ACC 控制真实充电，设置电量和温度区间，跨插拔保持停充，或手动、预约提前补电一次。 |
+| [归根 · Shizuku 1.5](https://raw.githubusercontent.com/RC-9246/rootward/downloads/v1.8/Rootward-Shizuku-1.5.apk) | 无 root，Shizuku 可选 | 跨插拔提醒、手动与每周预约补电、策略与执行记录、容量分析、养护方案、桌面组件和可选的 Home Assistant 插座控制。授权 Shizuku 后可读驱动和系统应用耗电，兼容机型可直接限充。 |
 
 两个版本使用独立包名，可以并存。若选择多个充电控制器，请检查各自的电量与温控限制。[Shizuku 版的功能、授权与构建方法](shizuku/README.md)
 
 ## 内置 ACC 与 Magisk
 
 ACC 版通过标准 `su` 获取用户授予的 root 权限，Magisk 可以提供该权限并安装 ACC 模块。使用其他 root 方案时，除了兼容的 `su` 和硬件充电开关，还需满足 ACC 的 BusyBox 依赖，并在开机后运行 `/data/adb/vr25/acc/service.sh` 初始化守护进程。[ACC v2023.10.16 安装要求](https://github.com/VR-25/acc/blob/v2023.10.16/README.md#requirements)
+
+Android 6 用户首次安装或迁移巡航插件时，归根会核对 ACC 初始化的 BusyBox 工具目录，再用其中的命令完成校验与替换，并读回新插件。Android 6 测试使用 Magisk 提供的 BusyBox。
 
 ACC 版签名 APK 内置 VR25 发布的原版 ACC 模块。首次安装时，在「充电控制 → 内置 ACC 模块 → 导出模块 ZIP」选择保存位置，然后在 Magisk 的「模块 → 从本地安装」选择该 ZIP。按管理器提示完成安装并回到归根刷新。模块已经安装时，归根直接连接现有守护进程。升级归根本身会保留 ACC 配置。
 
@@ -30,7 +32,7 @@ ACC 版签名 APK 内置 VR25 发布的原版 ACC 模块。首次安装时，在
 - 在 root 管理器中授权归根，然后点「刷新」读取手机现有配置。点「应用」后，归根会从 ACC 读回设置并核对。「养护指南与初始设置」可恢复本应用首次读取的电量或温度区间。
 - 仪表盘显示带读取时间的 ACC 驱动电量、温度和状态，方便对照 Android 的显示值。单次补电使用 ACC 实际采用的电量判定。前台约每分钟复核，失去有效读数会停用相关写入。若明确读到 ACC 守护进程已停止，可以在应用内手动启动并核验状态。
 
-[本轮竞品与原厂方案调研](docs/capability-review.md) · [查看能力边界和竞品功能取舍](docs/capabilities.md) · [Android 版本与界面验证范围](docs/android-compatibility.md)
+[导出 CSV 的离线会话查看器](shizuku/tools/session-viewer.html) · [五轮回归与下载校验](docs/five-round-audit.md) · [本轮竞品与原厂方案调研](docs/capability-review.md) · [查看能力边界和竞品功能取舍](docs/capabilities.md) · [Android 版本与界面验证范围](docs/android-compatibility.md)
 
 ## 构建与签名
 

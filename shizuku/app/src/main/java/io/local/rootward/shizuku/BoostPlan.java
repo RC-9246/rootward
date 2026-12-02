@@ -28,12 +28,15 @@ final class BoostPlan {
         + CLOCK.format(Instant.ofEpochMilli(start + BoostWindow.HOUR).atZone(zone));
   }
   static void save(SharedPreferences p, long at) {
-    p.edit().putLong(START, at).putInt("boostLow", p.getInt("low", 50))
+    saveTo(p, p.edit(), at).remove(WeeklyPlan.FROM_RULE).apply();
+  }
+  static SharedPreferences.Editor saveTo(SharedPreferences p, SharedPreferences.Editor edit, long at) {
+    return edit.putLong(START, at).putInt("boostLow", p.getInt("low", 50))
         .putInt("boostHigh", p.getInt("high", 75)).putInt("boostHeat", p.getInt("heat", 40))
-        .remove(ANNOUNCED).apply();
+        .remove(ANNOUNCED);
   }
   static SharedPreferences.Editor clear(SharedPreferences.Editor edit) {
-    return edit.remove(START).remove("boostLow").remove("boostHigh").remove("boostHeat")
+    return edit.remove(START).remove(WeeklyPlan.FROM_RULE).remove("boostLow").remove("boostHigh").remove("boostHeat")
         .remove(ANNOUNCED);
   }
 }

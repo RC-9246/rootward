@@ -117,7 +117,7 @@ final class SmartOutlet {
 
   private static String failure(Context c, Exception e) {
     String text = e.getMessage();
-    if (e instanceof IOException && text != null && text.startsWith("Home Assistant 返回 HTTP "))
+    if (e instanceof IOException && text != null && text.matches("Home Assistant 返回 HTTP [0-9]{3}"))
       return text;
     return "未确认插座状态，请检查网络、HTTPS 证书、令牌或实体"
         + (OutletNetwork.missing(c) ? "。访问局域网服务器时，请在充电插座页面授予局域网权限" : "");
@@ -152,6 +152,7 @@ final class SmartOutlet {
       nm.cancel(37);
       p.edit().remove("needsAttention").apply();
     }
+    CareEvents.action(c, "充电插座", message);
     return status(p, message);
   }
 
@@ -189,7 +190,9 @@ final class SmartOutlet {
         enqueue(c);
         return "策略已更新";
       }
+      CareEvents.action(c, "充电插座", on ? "准备请求恢复供电。" : "准备请求停止供电。");
       api.set(on);
+      CareEvents.action(c, "充电插座", on ? "已提交通电指令，待回读。" : "已提交断电指令，待回读。");
       HaSwitch.State actual = api.read();
       if (!actual.mode.equals(on ? "on" : "off")
           || (!on && (actual.changed.isEmpty() || actual.changed.equals(s.changed))))
@@ -252,7 +255,9 @@ final class SmartOutlet {
               return;
             }
             if (recover && s.mode.equals("off")) {
+              CareEvents.action(app, "充电插座", "准备按用户要求恢复供电。");
               api.set(true);
+              CareEvents.action(app, "充电插座", "用户通电指令已提交，待回读。");
               s = api.read();
             }
             if (s.known() && s.mode.equals("on") && !p.getString("owner", "").isEmpty()) mark(p, "");

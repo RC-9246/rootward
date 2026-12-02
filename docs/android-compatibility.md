@@ -1,5 +1,7 @@
 # Android 适配与验证
 
+2026 年 11 月 28 日更新。ACC 1.8 修复 Android 6 的巡航插件迁移，无 root 1.5 增加每周计划与策略、执行和系统观测记录。具体测试环境、逐轮结果与未验证项目见[五轮验收](five-round-audit.md)。
+
 ## ACC 1.7 与无 root 1.4
 
 两个版本都使用 Android 17 SDK 37.2、Build Tools 37.0.0 和目标 API 37。ACC 版支持 Android 6.0（API 23）及以上，无 root 版支持 Android 7.0（API 24）及以上。更新沿用各自原有的包名和签名，旧版的阈值与等待阶段随覆盖升级保留。

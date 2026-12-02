@@ -97,6 +97,7 @@ final class CruiseDriver {
   }
 
   private void status(String message) {
+    CareEvents.action(context, "驱动巡航", message);
     if (!message.equals(prefs.getString("cruiseStatus", ""))) {
       prefs.edit().putString("cruiseStatus", message).apply();
       context.getSystemService(NotificationManager.class).cancel(34);
@@ -105,6 +106,7 @@ final class CruiseDriver {
   }
 
   private void problem(String message) {
+    CareEvents.action(context, "驱动巡航", message);
     if (message.equals(prefs.getString("cruiseStatus", ""))) return;
     status(message);
     PendingIntent open =
@@ -276,6 +278,7 @@ final class CruiseDriver {
     if (operation == ChargeBehaviour.ACQUIRE) {
       // A process death or a lost Binder reply leaves an explicit ambiguous marker.
       if (!claim(Hold.UNCERTAIN, boot, driver)) return;
+      CareEvents.action(context, "驱动巡航", "准备请求驱动停充。");
       int after = reader.chargeMode(driver, operation).getInt("mode", ChargeBehaviour.UNCONFIRMED);
       if (after == ChargeBehaviour.INHIBITED) {
         if (claim(Hold.OWNED, boot, driver)) status(fault ? "驱动已确认因系统电池健康异常暂停充电。"
@@ -291,6 +294,7 @@ final class CruiseDriver {
         sample();
         return;
       }
+      CareEvents.action(context, "驱动巡航", "准备请求恢复系统自动充电模式。");
       int after =
           reader
               .chargeMode(driver, ChargeBehaviour.RESUME)

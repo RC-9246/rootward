@@ -42,6 +42,8 @@ public final class AutomationSignal extends ContentProvider {
         || p.getBoolean(Reading.HEALTH_HOLD, false)) s.request = "pause";
     else if (level < 0 || level > 100 || temperature == Integer.MIN_VALUE) s.request = "unknown";
     else s.request = "allow";
+    CareEvents.record(c, "养护策略", CareEvent.policy(s.request, phase, level, temperature, lower, upper,
+        p.getInt("heat", 40), p.getBoolean("thermal", false), p.getBoolean(Reading.HEALTH_HOLD, false), s.appointment));
     SmartOutlet.observe(c, s.request, s.appointment == 0 ? 0 : s.appointment + BoostWindow.HOUR);
     if (destination.isEmpty()) { latest = null; return; }
     boolean changed = latest == null || !destination.equals(latest.destination)
@@ -56,6 +58,8 @@ public final class AutomationSignal extends ContentProvider {
 
   static synchronized void stopped(Context c) {
     latest = null;
+    CareEvents.action(c, "养护策略", ObserverApp.prefs(c).getBoolean("watch", false)
+        ? "记录服务已退出，等待下一次采样。" : "记录与提醒已停止。");
     String destination = ObserverApp.prefs(c).getString(RECIPIENT, "");
     if (!destination.isEmpty()) c.sendBroadcast(new Intent(ACTION).setPackage(destination));
   }

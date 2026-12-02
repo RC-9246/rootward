@@ -26,7 +26,7 @@ public final class MainActivity extends Activity {
   private TextView level, state, metrics, limits, summary, phase, shizStatus, hardwareStatus;
   private Button watch, reminderSettings, shizAction, pauseDriver, resumeDriver;
   private Switch manual, cruise;
-  private Button appointment;
+  private Button appointment, weekly;
   private TextView appointmentDetail;
   private EditText[] thresholdDraft;
   private Graph graph;
@@ -130,6 +130,10 @@ public final class MainActivity extends Activity {
       render();
     }));
     appointmentDetail = text(control, "", 14, ink, false);
+    weekly = btn(control, "每周补电计划", v -> WeeklySetup.open(this, prefs, () -> {
+      refreshWatch();
+      render();
+    }));
     watch = btn(control, "开始记录与提醒", v -> toggleWatch());
     reminderSettings = btn(control, "打开提醒通知设置", v -> openReminderSettings());
     btn(control, "设置电量与温度阈值", v -> configure(null));
@@ -177,6 +181,7 @@ public final class MainActivity extends Activity {
     LinearLayout history = card(root, "本机记录", surface);
     summary = text(history, "", 15, ink, false);
     btn(history, "查看养护历史与接电记录", v -> historyReport());
+    btn(history, "查看策略与执行记录", v -> CareEvents.show(this, Long.MAX_VALUE));
     btn(history, "用量与容量分析", v -> batteryAnalysis());
     text(history, "最近 1 小时电量 · 0–100%", 13, ink, false);
     graph = new Graph();
@@ -350,6 +355,8 @@ public final class MainActivity extends Activity {
             && r.level < hi
             && (p == ChargePhase.WAIT || p == ChargePhase.MANUAL));
     long at = BoostPlan.start(prefs);
+    weekly.setText(WeeklyPlan.days(prefs) == 0 ? "每周补电计划" : "每周补电 · " + WeeklyPlan.describe(prefs));
+    weekly.setEnabled(on);
     appointment.setText(at == 0 ? "预约单次补电" : "取消本轮预约");
     appointment.setEnabled(at != 0 || BoostSetup.eligible(prefs, r));
     appointmentDetail.setText(at == 0 ? "等待下限时可预约今天或明天提前补电，仍遵守原上限与温控。"
@@ -600,7 +607,7 @@ public final class MainActivity extends Activity {
 
   private void toggleWatch() {
     if (prefs.getBoolean("watch", false)) {
-      BoostPlan.clear(prefs.edit()).putBoolean("watch", false).putBoolean("cruise", false).apply();
+      WeeklyPlan.disable(BoostPlan.clear(prefs.edit())).putBoolean("watch", false).putBoolean("cruise", false).apply();
       try {
         WatchNotices.start(this, new Intent(this, WatchService.class).setAction("stop"));
       } catch (RuntimeException e) {
@@ -649,7 +656,7 @@ public final class MainActivity extends Activity {
     }
     if (lo != prefs.getInt("low", 50) || hi != prefs.getInt("high", 75)
         || hot != prefs.getInt("heat", 40)) {
-      BoostPlan.clear(edit);
+      WeeklyPlan.disable(BoostPlan.clear(edit));
       getSystemService(NotificationManager.class).cancel(BoostPlan.NOTICE);
     }
     edit.apply();

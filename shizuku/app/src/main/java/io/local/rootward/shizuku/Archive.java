@@ -14,21 +14,95 @@ import java.util.ArrayList;
 
 final class Archive extends SQLiteOpenHelper {
   Archive(Context c) {
-    super(c, "history.sqlite", null, 3);
+    super(c, "history.sqlite", null, 4);
   }
 
   @Override
   public void onCreate(SQLiteDatabase db) {
     db.execSQL(
-        "CREATE TABLE samples (id INTEGER PRIMARY KEY, ts INTEGER, session INTEGER, pct INTEGER,"
+        "CREATE TABLE IF NOT EXISTS samples (id INTEGER PRIMARY KEY, ts INTEGER, session INTEGER, pct INTEGER,"
             + " temp INTEGER, mv INTEGER, ua INTEGER, plugged INTEGER, status INTEGER, charge_uah INTEGER, interactive INTEGER)");
-    db.execSQL("CREATE INDEX by_time ON samples(ts)");
+    db.execSQL("CREATE INDEX IF NOT EXISTS by_time ON samples(ts)");
+    createEvents(db);
   }
 
   @Override
   public void onUpgrade(SQLiteDatabase db, int oldV, int newV) {
-    if (oldV < 2) db.execSQL("ALTER TABLE samples ADD COLUMN charge_uah INTEGER");
-    if (oldV < 3) db.execSQL("ALTER TABLE samples ADD COLUMN interactive INTEGER");
+    if (oldV < 2 && !hasSampleColumn(db, "charge_uah")) db.execSQL("ALTER TABLE samples ADD COLUMN charge_uah INTEGER");
+    if (oldV < 3 && !hasSampleColumn(db, "interactive")) db.execSQL("ALTER TABLE samples ADD COLUMN interactive INTEGER");
+    if (oldV < 4) createEvents(db);
+  }
+
+  private static boolean hasSampleColumn(SQLiteDatabase db, String name) {
+    try (Cursor columns = db.rawQuery("PRAGMA table_info(samples)", null)) {
+      int index = columns.getColumnIndexOrThrow("name");
+      while (columns.moveToNext()) if (name.equals(columns.getString(index))) return true;
+    }
+    return false;
+  }
+
+  private static void createEvents(SQLiteDatabase db) {
+    db.execSQL("CREATE TABLE IF NOT EXISTS care_events (id INTEGER PRIMARY KEY, ts INTEGER NOT NULL,"
+        + " source TEXT NOT NULL, state_key TEXT NOT NULL, detail TEXT NOT NULL)");
+    db.execSQL("CREATE INDEX IF NOT EXISTS by_event_source ON care_events(source,id)");
+  }
+
+  private static void expireEvents(SQLiteDatabase db, long now) {
+    db.delete("care_events", "ts < ?", new String[]{Long.toString(now - 30L * 86400000)});
+  }
+
+  void appendEvent(long time, String source, CareEvent event) {
+    SQLiteDatabase db = getWritableDatabase();
+    db.beginTransaction();
+    try {
+      expireEvents(db, time);
+      boolean duplicate;
+      try (Cursor previous = db.rawQuery(
+          "SELECT state_key FROM care_events WHERE source=? ORDER BY id DESC LIMIT 1",
+          new String[]{source})) {
+        duplicate = previous.moveToFirst() && event.key.equals(previous.getString(0));
+      }
+      if (!duplicate) {
+        ContentValues row = new ContentValues();
+        row.put("ts", time);
+        row.put("source", source);
+        row.put("state_key", event.key);
+        row.put("detail", event.text);
+        db.insertOrThrow("care_events", null, row);
+        db.execSQL("DELETE FROM care_events WHERE id <= "
+            + "(SELECT id FROM care_events ORDER BY id DESC LIMIT 1 OFFSET 500)");
+      }
+      db.setTransactionSuccessful();
+    } finally {
+      db.endTransaction();
+    }
+  }
+
+  static final class EventPage {
+    final String message;
+    final long olderThan;
+    EventPage(String message, long olderThan) { this.message = message; this.olderThan = olderThan; }
+  }
+
+  EventPage eventPage(long now, long beforeId) {
+    SQLiteDatabase db = getWritableDatabase();
+    expireEvents(db, now);
+    StringBuilder text = new StringBuilder("按记录先后倒序，保留近 30 天最多 500 条。策略表示归根的判断，"
+        + "驱动及插座回执表示各自报告的状态。Android 充放电状态来自系统。");
+    java.text.DateFormat format = new java.text.SimpleDateFormat("MM-dd HH:mm:ss", java.util.Locale.CHINA);
+    try (Cursor rows = db.rawQuery("SELECT id,ts,source,detail FROM care_events WHERE id < ? ORDER BY id DESC LIMIT 26",
+        new String[]{Long.toString(beforeId)})) {
+      int count = 0;
+      long last = 0;
+      while (rows.moveToNext()) {
+        if (++count > 25) return new EventPage(text.toString(), last);
+        last = rows.getLong(0);
+        text.append("\n\n").append(format.format(new java.util.Date(rows.getLong(1))))
+            .append(" · ").append(rows.getString(2)).append("\n").append(rows.getString(3));
+      }
+      if (count == 0) text.append("\n\n暂无记录。开始记录后可查看新发生的变化。");
+      return new EventPage(text.toString(), 0);
+    }
   }
 
   void record(Reading r, long session) {

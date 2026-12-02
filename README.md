@@ -1,5 +1,14 @@
 # 归根 · 签名安装包
 
+## ACC 1.8 和无 root 1.5
+
+| 版本 | 最低系统 | 安装包 | 对应源码 |
+| --- | --- | --- | --- |
+| ACC 1.8 | Android 6.0 | [签名 APK](https://raw.githubusercontent.com/RC-9246/rootward/downloads/v1.8/Rootward-1.8.apk) | [源码 ZIP](https://raw.githubusercontent.com/RC-9246/rootward/downloads/v1.8/Rootward-1.8-source.zip) |
+| 无 root 1.5 | Android 7.0 | [签名 APK](https://raw.githubusercontent.com/RC-9246/rootward/downloads/v1.8/Rootward-Shizuku-1.5.apk) | [源码与离线会话查看器](https://raw.githubusercontent.com/RC-9246/rootward/downloads/v1.8/Rootward-Shizuku-1.5-source.zip) |
+
+ACC 1.8 修复 Android 6 巡航插件迁移。无 root 1.5 增加每周补电及策略与执行记录。两版均沿用已有签名，可覆盖安装。[五轮报告](https://github.com/RC-9246/rootward/blob/abf89924e680935522fc8d8e4ec6fa9f08272958/docs/five-round-audit.md) · [竞品与 AlDente 对照](https://github.com/RC-9246/rootward/blob/abf89924e680935522fc8d8e4ec6fa9f08272958/docs/five-round-comparison.md) · [SHA-256 校验值](v1.8/SHA256SUMS)
+
 ## ACC 1.7 和无 root 1.4
 
 两个版本使用 Android 17.2 SDK，沿用原包名和签名，可覆盖升级。

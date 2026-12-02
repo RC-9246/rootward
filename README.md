@@ -1,5 +1,14 @@
 # 归根 · 签名安装包
 
+## ACC 2.0 和无 root 1.7
+
+| 版本 | 最低系统 | 安装包 | 对应源码 |
+| --- | --- | --- | --- |
+| ACC 2.0 | Android 6.0 | [签名 APK](https://raw.githubusercontent.com/RC-9246/rootward/downloads/v2.0/Rootward-2.0.apk) | [源码 ZIP](https://raw.githubusercontent.com/RC-9246/rootward/downloads/v2.0/Rootward-2.0-source.zip) |
+| 无 root 1.7 | Android 7.0 | [签名 APK](https://raw.githubusercontent.com/RC-9246/rootward/downloads/v2.0/Rootward-Shizuku-1.7.apk) | [源码与离线查看器](https://raw.githubusercontent.com/RC-9246/rootward/downloads/v2.0/Rootward-Shizuku-1.7-source.zip) |
+
+ACC 2.0 支持有时限的单次出行目标，守护进程负责执行。无 root 1.7 支持手机内两段记录对比、预计开始时间和撤销最近一次跳过。[实测结果](https://github.com/RC-9246/rootward/blob/091ac1aa85666463c489f9704a675168a079bd49/docs/trip-and-comparison.md) · [AlDente 与 Android 同类对照](https://github.com/RC-9246/rootward/blob/091ac1aa85666463c489f9704a675168a079bd49/docs/five-round-comparison.md) · [SHA-256](v2.0/SHA256SUMS)
+
 ## ACC 1.9 和无 root 1.6
 
 | 版本 | 最低系统 | 安装包 | 对应源码 |

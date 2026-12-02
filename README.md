@@ -1,5 +1,14 @@
 # 归根 · 签名安装包
 
+## ACC 1.9 和无 root 1.6
+
+| 版本 | 最低系统 | 安装包 | 对应源码 |
+| --- | --- | --- | --- |
+| ACC 1.9 | Android 6.0 | [签名 APK](https://raw.githubusercontent.com/RC-9246/rootward/downloads/v1.9/Rootward-1.9.apk) | [源码 ZIP](https://raw.githubusercontent.com/RC-9246/rootward/downloads/v1.9/Rootward-1.9-source.zip) |
+| 无 root 1.6 | Android 7.0 | [签名 APK](https://raw.githubusercontent.com/RC-9246/rootward/downloads/v1.9/Rootward-Shizuku-1.6.apk) | [源码与离线查看器](https://raw.githubusercontent.com/RC-9246/rootward/downloads/v1.9/Rootward-Shizuku-1.6-source.zip) |
+
+无 root 1.6 支持逐日出发、显式临时目标、单段曲线及快捷磁贴。ACC 1.9 可一次提交并读回四项阈值。源码随附离线双会话查看器和 Home Assistant 功率断电蓝图。[实测结果](https://github.com/RC-9246/rootward/blob/e1ae1801664502142f78e9321e43e31f10f898b4/docs/strong-release.md) · [AlDente 与 Android 同类对照](https://github.com/RC-9246/rootward/blob/e1ae1801664502142f78e9321e43e31f10f898b4/docs/five-round-comparison.md) · [SHA-256](v1.9/SHA256SUMS)
+
 ## ACC 1.8 和无 root 1.5
 
 | 版本 | 最低系统 | 安装包 | 对应源码 |

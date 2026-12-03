@@ -33,6 +33,7 @@ public final class BatteryView {
         void bundledAcc();
         void profiles();
         void advanced();
+        void careTools();
         void onApplyTemperature(int resume, int pause);
         void toggleCableHold();
         void reloadCableHold();
@@ -128,6 +129,9 @@ public final class BatteryView {
         Button profiles = actionButton("电量与温控方案", washed, accent);
         profiles.setOnClickListener(v -> actions.profiles());
         controls.addView(profiles, block());
+        Button tools = actionButton("巡航检查与养护工具", washed, accent);
+        tools.setOnClickListener(v -> actions.careTools());
+        controls.addView(tools, block());
         Button advanced = actionButton("ACC 高级诊断", washed, accent);
         advanced.setOnClickListener(v -> actions.advanced());
         controls.addView(advanced, block());

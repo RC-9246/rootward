@@ -1,6 +1,8 @@
 # 归根 · Shizuku | Rootward
 
-无需 root 的 Android 电池养护工具。支持 Android 7.0 及以上，界面使用中文，包名为 `io.local.rootward.shizuku`，可与归根 ACC 版并存。[下载签名 APK](https://raw.githubusercontent.com/RC-9246/rootward/downloads/v2.0/Rootward-Shizuku-1.7.apk)
+无需 root 的 Android 电池养护工具。支持 Android 7.0 及以上，界面使用中文，包名为 `io.local.rootward.shizuku`，可与归根 ACC 版并存。[下载已发布的 1.8 APK](https://raw.githubusercontent.com/RC-9246/rootward/downloads/v2.1/Rootward-Shizuku-1.8.apk)
+
+1.8 可验证一次真实跨插拔巡航、设低温与回温线、跟随系统闹钟补电，也可查看容量月报、待机与配件对比。有相应硬件时可接入 Shelly 计量插座、读写已识别的原厂限充设置或查看部件能耗。[新功能入口、适用条件与实测结果](https://github.com/RC-9246/rootward/blob/main/docs/care-extensions.md)
 
 | 手机和外设条件 | 可以使用的功能 |
 | --- | --- |
@@ -84,6 +86,17 @@
 
 容量估算只取 5%–95% 区间内、跨越至少 20 个百分点且持续至少 5 分钟的连续充电片段。在同一可观测接电段只取一个片段，根据剩余电荷增量（mAh）除以该段电量增幅估算。程序跳过计数缺失、回退、读数跳变或计数像是由整数百分比直接换算的片段。至少三段且三分之二的候选处于候选中位数 ±15% 内时，显示这些片段的中位数、范围和电量跨度；界面同时列出筛选数量。双电芯手机沿用 Android 上报口径，不自动乘二。计数仍可能来自系统模型，结果仅供跟踪同机变化。日常 50%–75% 的自然充电已经有机会产生合格片段。[Android 电量与剩余电荷属性](https://developer.android.com/reference/android/os/BatteryManager#BATTERY_PROPERTY_CHARGE_COUNTER)
 
+### 容量月报、夜间与配件诊断（1.8）
+
+在「本机记录」打开「容量月报、夜间与配件诊断」。
+
+- **容量月报与换电记录**按月统计已结束的合格充电片段。至少有三段估值落入中位数的 ±15%，且达到本月候选的三分之二时，显示估算容量。更新时会从仍保留的样本回算，以后保留每段估值。换电后可手动标记，之后的记录归入新电池。
+- **夜间待机诊断**在睡前和起床时各采一次电量与系统时钟，计算间隔中的深睡时间。通过 ADB 启动并授权 Shizuku 后，还会比较本次系统电池统计周期里各应用 UID 的局部唤醒锁时长与唤醒闹钟次数。重启或统计周期变化时会说明哪些数据仍可比较。
+- **充电配件对比**可给两段接电记录标记所用充电器或线材，再比较息屏、系统报告充电且养护策略允许的区间。比较采用两段共同覆盖的电量档和温度档，需要至少三分钟匹配数据。显示的电流来自电池端。旧样本缺少当时的策略字段，会被跳过。
+- **部件能耗对比**可给测量场景命名并保存起止快照。Android 15 及以上且系统提供能耗计数时，可查看每项的能量差、平均功率，以及同次开机上一段测量的平均功率。硬件测量与系统模型各自标明来源。
+
+「本机记录 → 导出容量与换电记录 CSV」可导出各块电池的代次、换电标记时间和每个合格充电片段的结束时间、电量跨度与估计容量。换电后暂无合格片段时仍保留该次标记。时间以 Unix 毫秒记录，未知字段留空。原有「导出最近 30 天 CSV」用于导出逐点采样。
+
 ## 供电、散热与原厂养护
 
 「供电与散热诊断」还显示整台设备从本次开机起的累计深睡时间及占比、系统省电模式，以及 Android 9 及以上报告的本应用后台限制。数据由系统单调时钟推算，查看时无需开启记录。[Android 系统时钟](https://developer.android.com/reference/android/os/SystemClock)
@@ -118,7 +131,7 @@
 
 原生上下限由系统驱动解释，有些驱动仅在自定义充电模式下执行这些值。退出应用后设置可能继续保留。插拔时如何复充、是否包含边界值以及重启后是否保留设置取决于驱动。「撤销上一次修改」会将最近一次由归根成功更改的端点恢复为原值。记录保存在本机，退出并重新打开应用后仍可用。撤销前会再次核对电池身份、启动周期、写权限和两端实际值，完成后读回上下限。若期间更换电池、系统改过区间、写入回执不明或驱动联动修改另一端，界面会说明原因并显示记录中的原值。已开启前台硬件巡航时仍可查看这些值，需关闭巡航后手动修改。手动恢复系统自动充电后，驱动自身的阈值仍然有效。[Android 通用内核的 power_supply ABI](https://android.googlesource.com/kernel/common/+/android-mainline/Documentation/ABI/testing/sysfs-class-power#356)
 
-[1.7 测试结果](../docs/trip-and-comparison.md) · [1.6 测试结果](../docs/strong-release.md) · [上一版五轮回归](../docs/five-round-audit.md) · [同类工具和原厂功能逐项对照](../docs/capability-review.md) · [Android 版本与界面验证范围](../docs/android-compatibility.md)
+[1.8 功能与测试结果](../docs/care-extensions.md) · [1.7 测试结果](../docs/trip-and-comparison.md) · [1.6 测试结果](../docs/strong-release.md) · [上一版五轮回归](../docs/five-round-audit.md) · [同类工具和原厂功能逐项对照](../docs/capability-review.md) · [Android 版本与界面验证范围](../docs/android-compatibility.md)
 
 ## 从源码构建
 
@@ -129,7 +142,7 @@
 ./build.sh
 ```
 
-构建过程从 Maven Central 和 Google Maven 下载固定版本的依赖并验证 SHA-256，然后签名及校验 `build/Rootward-Shizuku-1.7.apk`。默认与 ACC 版共用仓库外的 `signing/` 目录，可用 `ACC_SIGNING_DIR` 设置其他私有目录。自行构建的更新包需复用同一签名密钥。
+构建过程从 Maven Central 和 Google Maven 下载固定版本的依赖并验证 SHA-256，然后签名及校验 `build/Rootward-Shizuku-1.8.apk`。默认与 ACC 版共用仓库外的 `signing/` 目录，可用 `ACC_SIGNING_DIR` 设置其他私有目录。自行构建的更新包需复用同一签名密钥。
 
 Android 7 使用系统的传统通知。Android 8 起，若单独关闭电量与温度提醒渠道，归根会提示并提供对应的系统设置入口。
 

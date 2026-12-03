@@ -1,15 +1,13 @@
 package io.local.rootward.shizuku;
 
-import java.time.Instant;
-import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
+import java.text.SimpleDateFormat;
+import java.util.Date;
 import java.util.ArrayDeque;
 import java.util.Locale;
 
 /** Integrates adjacent observations only. Power connections can contain time spent waiting. */
 final class UsageWindow {
   static final long MAX_GAP = 150000L;
-  private static final DateTimeFormatter CLOCK = DateTimeFormatter.ofPattern("MM-dd HH:mm", Locale.CHINA);
   private static final int MISSING = Integer.MIN_VALUE;
   private final long from;
   private final int high, hot;
@@ -95,10 +93,10 @@ final class UsageWindow {
         .append("\n接电且系统报告充电　").append(duration(charging));
     if (connections == 0) return out.append("\n未观察到连续接电。").toString();
     out.append("\n\n接电记录 · 最近 ").append(recent.size()).append(" 段，共 ").append(connections).append(" 段");
-    ZoneId zone = ZoneId.systemDefault();
+    SimpleDateFormat clock = new SimpleDateFormat("MM-dd HH:mm", Locale.CHINA);
     for (java.util.Iterator<Connection> it = recent.descendingIterator(); it.hasNext();) {
       Connection c = it.next();
-      out.append("\n\n").append(CLOCK.format(Instant.ofEpochMilli(c.start).atZone(zone)))
+      out.append("\n\n").append(clock.format(new Date(c.start)))
           .append("　").append(duration(c.end - c.start))
           .append("\n").append(percent(c.first)).append(" → ").append(percent(c.last))
           .append("　最高 ").append(c.peak == MISSING ? "—" : String.format(Locale.CHINA, "%.1f°C", c.peak / 10d))

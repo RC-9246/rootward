@@ -48,3 +48,11 @@ javac -encoding UTF-8 --release 8 -cp build/tests -d build/tests \
   app/src/main/java/io/local/rootward/shizuku/{SessionSeries,SessionStats}.java tests/{SessionSeriesTest,SessionStatsTest}.java
 java -cp build/tests io.local.rootward.shizuku.SessionSeriesTest
 java -cp build/tests io.local.rootward.shizuku.SessionStatsTest
+
+javac -encoding UTF-8 --release 8 -cp build/tests -d build/tests \
+  app/src/main/java/io/local/rootward/shizuku/AccessoryTrial.java tests/AccessoryTrialTest.java
+java -cp build/tests io.local.rootward.shizuku.AccessoryTrialTest
+javac -encoding UTF-8 --release 8 -d build/tests \
+  app/src/main/java/io/local/rootward/analysis/CycleReport.java \
+  app/src/main/java/io/local/rootward/shizuku/OemPolicy.java tests/CareExtensionsTest.java
+java -cp build/tests io.local.rootward.shizuku.CareExtensionsTest

@@ -92,9 +92,11 @@ public final class WatchService extends Service {
       segment = System.currentTimeMillis();
       registered = true;
       IntentFilter filter = new IntentFilter(Intent.ACTION_BATTERY_CHANGED);
+      filter.addAction(AlarmManager.ACTION_NEXT_ALARM_CLOCK_CHANGED);
       filter.addAction(Intent.ACTION_SCREEN_ON);
       filter.addAction(Intent.ACTION_SCREEN_OFF);
-      registerReceiver(receiver, filter);
+      if (Build.VERSION.SDK_INT >= 33) registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED);
+      else registerReceiver(receiver, filter);
       handler.post(timer);
     } else {
       handler.removeCallbacks(timer);
@@ -108,6 +110,7 @@ public final class WatchService extends Service {
     if (!p.getBoolean("watch", false)) return;
     Reading r = Reading.now(this);
     if (r == null) {
+      ObservedCycle.sample(this,segment,null,0,false);
       departurePace.sample(p, System.currentTimeMillis(), -1, 0, false);
       CareEvents.system(this, segment, null);
       AutomationSignal.publish(this, p, p.getInt("phase", ChargePhase.FILL), -1,
@@ -135,6 +138,13 @@ public final class WatchService extends Service {
     boolean outlet = SmartOutlet.prefs(this).getBoolean("active", false);
     NotificationManager nm = getSystemService(NotificationManager.class);
     boolean fault = r.healthHold(p);
+    boolean cold = ClimatePlan.cold(p,r.temp);
+    if (cold != p.getBoolean("coldHeld",false)) {
+      p.edit().putBoolean("coldHeld",cold).apply();
+      if(cold) nm.notify(39,notice(ALERT,"低温保护 · "+r.temperature(),"等待有效温度达到回温线。",false));
+      else nm.cancel(39);
+      CareEvents.action(this,"低温保护",cold?"暂停，等待回温。":"已解除，沿用原电量阶段。");
+    }
     if (fault != p.getBoolean(Reading.HEALTH_HOLD, false)) {
       p.edit().putBoolean(Reading.HEALTH_HOLD, fault).apply();
       if (fault) {
@@ -143,18 +153,20 @@ public final class WatchService extends Service {
       } else nm.cancel(BATTERY_HEALTH_NOTICE);
     }
     if (phase != old) p.edit().putInt("phase", phase).apply();
-    departurePace.sample(p, r.time, r.level, r.plug, !fault && r.temp != Integer.MIN_VALUE
+    departurePace.sample(p, r.time, r.level, r.plug, !cold && !fault && r.temp != Integer.MIN_VALUE
         && !HardwareCruise.hot(thermal, r.temp, hot) && r.status == BatteryManager.BATTERY_STATUS_CHARGING);
     // An expired reservation left by a suspended process must release the slot before
     // evaluating today's recurring rules.
     if (BoostPlan.stage(p, r.time, phase, r.level) == BoostWindow.Stage.FINISHED)
       checkBoost(p, r, phase, hardware);
+    ClimatePlan.observe(this,p,r.time,phase,r.level);
     DeparturePlan.observe(p, r.time, phase, r.level);
     if (phase != old && !(BoostPlan.departure(p)
         && BoostPlan.stage(p, r.time, phase, r.level) == BoostWindow.Stage.OPEN)) {
       String msg;
       if (phase == ChargePhase.WAIT) msg = hardware ? "达到巡航上限，正在核对驱动停充。" : outlet ? "已到上限，正在核对充电插座。" : "达到提醒上限，可拔线或手动暂停充电。";
       else msg = hardware ? "达到恢复下限，正在核对温度及驱动状态。" : outlet ? "已到下限，正在核对温度和充电插座。" : "达到恢复下限，需要时可接电或手动恢复。";
+      if (cold && phase != ChargePhase.WAIT) msg = "已到恢复线，等待电池回温。";
       if (fault && phase != ChargePhase.WAIT) msg = "已到恢复线，等待系统电池健康恢复正常。";
       nm.notify(32, notice(ALERT, r.level + "% · 电量提醒", msg, false));
     }
@@ -172,6 +184,7 @@ public final class WatchService extends Service {
     WeeklyPlan.observe(p, r.time, phase, r.level);
     boolean boost = checkBoost(p, r, phase, hardware);
     AutomationSignal.publish(this, p, phase, r.level, lo, BoostPlan.target(p), r.temp, boost);
+    ObservedCycle.sample(this,segment,r,phase,boost || cold || fault || p.getBoolean("thermal",false));
     cruise.sample();
     if (lastSaved == 0
         || r.time - lastSaved >= 55000
@@ -181,7 +194,7 @@ public final class WatchService extends Service {
         || r.plug != lastPlug
         || r.status != lastStatus
         || r.temp != Integer.MIN_VALUE && Math.abs((long) r.temp - lastTemp) >= 10) {
-      archive.record(r, segment);
+      archive.record(r, segment, AutomationSignal.observedAllow());
       lastSaved = r.time;
       lastInteractive = r.interactive;
       lastLevel = r.level;
@@ -207,7 +220,7 @@ public final class WatchService extends Service {
     int target = BoostPlan.target(p);
     boolean departure = BoostPlan.departure(p);
     boolean allow = BoostPlan.permits(p, r.time, phase, r.level, r.temp,
-        p.getBoolean("thermal", false) || r.healthHold(p));
+        p.getBoolean("thermal", false) || ClimatePlan.cold(p,r.temp) || r.healthHold(p));
     NotificationManager nm = getSystemService(NotificationManager.class);
     if (stage == BoostWindow.Stage.FINISHED) {
       BoostPlan.clear(p.edit()).apply();

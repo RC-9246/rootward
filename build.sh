@@ -47,6 +47,11 @@ mkdir -p "$stage/gen" "$stage/classes" "$stage/dex"
 sources=()
 while IFS= read -r -d '' source_file; do sources+=("$source_file"); done \
     < <(find "$source_dir/java" "$stage/gen" -name '*.java' -print0)
+while IFS= read -r -d '' file; do sources+=("$file"); done \
+    < <(find "$project_dir/shizuku/app/src/main/java/io/local/rootward/analysis" -name '*.java' -print0)
+for type in AnalysisTools Archive Reading LongTerm AccessoryTrial BatteryAnalysis SessionSeries SessionStats UsageWindow ThresholdPace CareEvent ChargePhase; do
+    sources+=("$project_dir/shizuku/app/src/main/java/io/local/rootward/shizuku/$type.java")
+done
 javac -encoding UTF-8 --release 8 -g:source,lines -cp "$android_jar" -d "$stage/classes" "${sources[@]}"
 jar cf "$stage/classes.jar" -C "$stage/classes" .
 "$tools_dir/d8" --min-api 23 --release --lib "$android_jar" --output "$stage/dex" "$stage/classes.jar"

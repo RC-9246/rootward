@@ -253,7 +253,8 @@ final class CruiseDriver {
     boolean hot =
         HardwareCruise.hot(prefs.getBoolean("thermal", false), temp, prefs.getInt("heat", 40));
     boolean fault = r == null ? prefs.getBoolean(Reading.HEALTH_HOLD, false) : r.healthHold(prefs);
-    boolean scheduled = BoostPlan.permits(prefs, System.currentTimeMillis(), phase, level, temp, hot || fault);
+    hot |= ClimatePlan.cold(prefs,temp);
+    boolean scheduled = ClimatePlan.validAlarm(context,prefs) && BoostPlan.permits(prefs, System.currentTimeMillis(), phase, level, temp, hot || fault);
     if (scheduled) phase = ChargePhase.FILL;
     int operation = HardwareCruise.operation(active, observed, hold, phase, level, temp, hot || fault);
     if (operation == HardwareCruise.NONE) {
@@ -287,6 +288,8 @@ final class CruiseDriver {
         problem("驱动未接受归根停充。已有的模式保持原样。");
       }
     } else {
+      if (ClimatePlan.coldNow(context)) { status("低温保护生效，等待回温。"); return; }
+      if (scheduled && !ClimatePlan.validAlarm(context,prefs)) { sample(); return; }
       if (scheduled && BoostPlan.stage(prefs, System.currentTimeMillis(),
           prefs.getInt("phase", ChargePhase.FILL), level) != BoostWindow.Stage.OPEN) {
         sample();

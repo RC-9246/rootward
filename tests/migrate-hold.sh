@@ -52,7 +52,7 @@ test_acc() {
       echo restart >> "$fixture/restarts"
       if cmp -s "$plugin" "$old"; then return 0; fi
       [ ! -f "$fixture/fail-upgrade" ] || return 1
-      echo "$$" > "$dir/loaded-v4-pid"; chmod 600 "$dir/loaded-v4-pid";;
+      echo "$$" > "$dir/loaded-v5-pid"; chmod 600 "$dir/loaded-v5-pid";;
     *) return 2;;
   esac
 }
@@ -73,7 +73,7 @@ if [ "$old_stamp" = loaded-v3-pid ]; then
   [ -f "$marker" ] && [ "$(cat "$dir/resume-once")" = 75 ] && [ -f "$dir/holding" ]
   (. "$commands/cancel"); (. "$commands/cancelSchedule")
   # Restore the published baseline to exercise the later successful migration.
-  cp "$old" "$plugin"; rm -f "$dir/loaded-v4-pid"
+  cp "$old" "$plugin"; rm -f "$dir/loaded-v5-pid"
 fi
 # No writes or migration on plain reads, and reject a tampered plugin.
 (. "$commands/snapshot") | grep -qx '@hold_loaded=true'

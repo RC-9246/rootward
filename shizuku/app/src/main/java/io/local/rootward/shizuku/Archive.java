@@ -15,7 +15,7 @@ import java.util.ArrayList;
 
 final class Archive extends SQLiteOpenHelper {
   Archive(Context c) {
-    super(c, "history.sqlite", null, 4);
+    super(c, "history.sqlite", null, 5);
   }
 
   @Override
@@ -25,6 +25,7 @@ final class Archive extends SQLiteOpenHelper {
             + " temp INTEGER, mv INTEGER, ua INTEGER, plugged INTEGER, status INTEGER, charge_uah INTEGER, interactive INTEGER)");
     db.execSQL("CREATE INDEX IF NOT EXISTS by_time ON samples(ts)");
     createEvents(db);
+    LongTerm.create(db);
   }
 
   @Override
@@ -32,6 +33,7 @@ final class Archive extends SQLiteOpenHelper {
     if (oldV < 2 && !hasSampleColumn(db, "charge_uah")) db.execSQL("ALTER TABLE samples ADD COLUMN charge_uah INTEGER");
     if (oldV < 3 && !hasSampleColumn(db, "interactive")) db.execSQL("ALTER TABLE samples ADD COLUMN interactive INTEGER");
     if (oldV < 4) createEvents(db);
+    if (oldV < 5) LongTerm.create(db);
   }
 
   private static boolean hasSampleColumn(SQLiteDatabase db, String name) {
@@ -106,7 +108,7 @@ final class Archive extends SQLiteOpenHelper {
     }
   }
 
-  void record(Reading r, long session) {
+  void record(Reading r, long session, boolean policyAllows) {
     ContentValues v = new ContentValues();
     v.put("ts", r.time);
     v.put("session", session);
@@ -116,11 +118,20 @@ final class Archive extends SQLiteOpenHelper {
     v.put("ua", r.current);
     v.put("plugged", r.plug);
     v.put("status", r.status);
+    v.put("policy_allow", policyAllows ? 1 : 0);
     v.put("interactive", r.interactive ? 1 : 0);
     if (r.chargeUah > 0) v.put("charge_uah", r.chargeUah);
     SQLiteDatabase db = getWritableDatabase();
-    db.insertOrThrow("samples", null, v);
-    db.delete("samples", "ts < ?", new String[] {String.valueOf(r.time - 30L * 86400000)});
+    db.beginTransaction();
+    try {
+      db.insertOrThrow("samples", null, v);
+      LongTerm.consume(db);
+      db.delete("samples", "ts < ?", new String[] {String.valueOf(r.time - 30L * 86400000)});
+      db.execSQL("DELETE FROM accessories WHERE first_id < (SELECT MIN(id) FROM samples)");
+      db.setTransactionSuccessful();
+    } finally {
+      db.endTransaction();
+    }
   }
 
   UsageWindow window(int days, int high, int hot) {
@@ -142,7 +153,7 @@ final class Archive extends SQLiteOpenHelper {
     BatteryAnalysis result = new BatteryAnalysis(now);
     try (Cursor c = getReadableDatabase().rawQuery(
         "SELECT ts,session,pct,charge_uah,plugged,status,interactive FROM samples"
-            + " WHERE ts>=? AND ts<=? ORDER BY id",
+            + " WHERE id >= (SELECT first_sample FROM batteries ORDER BY generation DESC LIMIT 1) AND ts>=? AND ts<=? ORDER BY id",
         new String[] {String.valueOf(now - 30L * 86400000), String.valueOf(now)})) {
       while (c.moveToNext()) {
         result.add(c.getLong(0), c.getLong(1), c.getInt(2), c.isNull(3) ? 0 : c.getInt(3),
@@ -207,6 +218,48 @@ final class Archive extends SQLiteOpenHelper {
     return new SessionSeries.Sample(c.getLong(0), c.getLong(1), c.getLong(2),
         reported(c, 3), reported(c, 4), reported(c, 5), reported(c, 6),
         reported(c, 7), reported(c, 8), reported(c, 9), reported(c, 10));
+  }
+
+  String accessory(SessionSeries.Span span) {
+    try (Cursor c = getReadableDatabase().rawQuery("SELECT label FROM accessories WHERE first_id=? AND first_ts=?",
+        new String[]{String.valueOf(span.first.id),String.valueOf(span.first.time)})) {
+      return c.moveToFirst() ? c.getString(0) : "";
+    }
+  }
+
+  void labelAccessory(SessionSeries.Span span, String label) {
+    SQLiteDatabase db = getWritableDatabase();
+    db.beginTransaction();
+    try {
+      db.delete("accessories","first_id=?",new String[]{Long.toString(span.first.id)});
+      if (!label.isEmpty()) db.execSQL("INSERT INTO accessories(first_id,first_ts,label)"
+          + " SELECT id,ts,? FROM samples WHERE id=? AND ts=?",new Object[]{label,span.first.id,span.first.time});
+      db.setTransactionSuccessful();
+    } finally { db.endTransaction(); }
+  }
+
+  AccessoryTrial trial(SessionSeries.Span span) {
+    AccessoryTrial trial = new AccessoryTrial();
+    try (Cursor c = getReadableDatabase().rawQuery("SELECT " + SESSION_COLUMNS + ",policy_allow"
+        + " FROM samples WHERE id BETWEEN ? AND ? ORDER BY id",
+        new String[]{String.valueOf(span.first.id),String.valueOf(span.last.id)})) {
+      SessionSeries.Sample previous = null;
+      boolean allowed = false;
+      while (c.moveToNext()) {
+        SessionSeries.Sample s = sessionSample(c);
+        boolean nextAllowed = !c.isNull(11) && c.getInt(11)==1;
+        if (previous!=null) trial.interval(previous,s,allowed && nextAllowed);
+        previous=s;
+        allowed=nextAllowed;
+      }
+    }
+    try (Cursor c = getReadableDatabase().rawQuery("SELECT ts,plugged,policy_allow FROM samples"
+        + " WHERE session=? AND ts BETWEEN ? AND ? ORDER BY id",
+        new String[]{String.valueOf(span.first.segment),String.valueOf(span.first.time-120000),
+            String.valueOf(span.last.time+120000)})) {
+      while (c.moveToNext()) trial.powerEvent(c.getLong(0),c.getInt(1),!c.isNull(2) && c.getInt(2)==1);
+    }
+    return trial;
   }
 
   SessionSeries.Page sessionPage(long until, long beforeId, SessionSeries.Filter filter, CancellationSignal signal) {

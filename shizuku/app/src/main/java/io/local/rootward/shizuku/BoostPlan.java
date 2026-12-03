@@ -50,13 +50,13 @@ final class BoostPlan {
     saveTo(p, p.edit(), at).remove(WeeklyPlan.FROM_RULE).apply();
   }
   static SharedPreferences.Editor saveTo(SharedPreferences p, SharedPreferences.Editor edit, long at) {
-    return edit.remove(DeparturePlan.END).remove(DeparturePlan.TARGET).remove(DeparturePlan.OWNER)
+    return edit.remove(ClimatePlan.ALARM_OWNER).remove(DeparturePlan.END).remove(DeparturePlan.TARGET).remove(DeparturePlan.OWNER)
         .putLong(START, at).putInt("boostLow", p.getInt("low", 50))
         .putInt("boostHigh", p.getInt("high", 75)).putInt("boostHeat", p.getInt("heat", 40))
         .remove(ANNOUNCED);
   }
   static SharedPreferences.Editor clear(SharedPreferences.Editor edit) {
-    return edit.remove(START).remove(DeparturePlan.END).remove(DeparturePlan.TARGET).remove(DeparturePlan.OWNER)
+    return edit.remove(ClimatePlan.ALARM_OWNER).remove(START).remove(DeparturePlan.END).remove(DeparturePlan.TARGET).remove(DeparturePlan.OWNER)
         .remove(WeeklyPlan.FROM_RULE).remove("boostLow").remove("boostHigh").remove("boostHeat")
         .remove(ANNOUNCED);
   }

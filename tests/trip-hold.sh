@@ -189,4 +189,29 @@ echo broken > "$record/clock"; no_ _le_resume_cap; no_ test -d "$record"
 reset_trip 100; level 99; no_ _ge_pause_cap; level 100; yes_ _ge_pause_cap; no_ test -d "$record"
 # Temporary authorization never rewrites the four charging/temperature limits.
 yes_ test "${capacity[2]} ${capacity[3]} ${temperature[2]} ${temperature[1]}" = '50 75 45 50'
+# Exercise the opt-in lower thermal bound through the stock dispatcher.
+level 75; level 60; echo '5 8' > "$dir/cold"; echo 30 > "$temp"
+yes_ _ge_pause_cap; no_ _le_resume_cap; yes_ test -f "$hold"
+reset_trip; no_ _le_resume_cap; yes_ _ge_pause_cap
+echo 65 > "$temp"; no_ _le_resume_cap
+echo 80 > "$temp"; yes_ _le_resume_cap
+rootward_trip_clear "$record"; no_ _le_resume_cap
+level 50; echo -10 > "$temp"; no_ _le_resume_cap
+echo 79 > "$temp"; no_ _le_resume_cap; echo 80 > "$temp"; yes_ _le_resume_cap
+echo missing > "$temp"; no_ _le_resume_cap
+rm "$dir/cold"; echo 320 > "$temp"
+if [ -r /proc/sys/kernel/random/boot_id ]; then
+  level 75; level 65
+  now=$(date +%s); read -r up unused < /proc/uptime; up=${up%%.*}; boot=$(cat /proc/sys/kernel/random/boot_id)
+  echo "$((now+1800)) 90 50 75 $boot $now $up" > "$dir/alarm-lease"
+  yes_ _le_resume_cap
+  echo Cold > "$fixture/health"; no_ _le_resume_cap; echo Good > "$fixture/health"
+  echo "$((now+1800)) 90 50 75 $boot $((now-121)) $((up-121))" > "$dir/alarm-lease"
+  no_ _le_resume_cap
+  echo "$((now+1800)) 90 50 75 $boot $now $up" > "$dir/alarm-lease"
+  yes_ _le_resume_cap
+  level 90; yes_ _ge_pause_cap; level 65; no_ _le_resume_cap
+  rm -f "$dir/alarm-lease" "$dir/alarm-finished"
+  no_ _le_resume_cap
+fi
 echo 'PASS: stock ACC dispatcher, 75/50 phase, 50/45 thermal hysteresis, unplug/replug, process restart, RTC/monotonic bounds, cold-boot clock model, fault sensors, threshold edits, 90%/100% targets'

@@ -12,7 +12,7 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 /** A single named Home Assistant switch. Never follows redirects with the credential. */
-final class HaSwitch {
+final class HaSwitch implements OutletClient {
   final String origin, entity;
   private final String token;
 
@@ -42,9 +42,13 @@ final class HaSwitch {
   }
 
   static final class State {
-    final String mode, changed;
+    final String mode, changed, meter;
 
     State(String mode, String changed) {
+      this(mode,changed,"");
+    }
+    State(String mode,String changed,String meter) {
+      this.meter=meter;
       this.mode = mode;
       this.changed = changed;
     }
@@ -54,7 +58,7 @@ final class HaSwitch {
     }
   }
 
-  State read() throws IOException {
+  public State read() throws IOException {
     try {
       JSONObject state = new JSONObject(call("/api/states/" + entity, null));
       if (!entity.equals(state.optString("entity_id"))) throw new IOException("实体回读不匹配");
@@ -66,7 +70,7 @@ final class HaSwitch {
     }
   }
 
-  void set(boolean on) throws IOException {
+  public void set(boolean on) throws IOException {
     call("/api/services/switch/turn_" + (on ? "on" : "off"), "{\"entity_id\":\"" + entity + "\"}");
   }
 

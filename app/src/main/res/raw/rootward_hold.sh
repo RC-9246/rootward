@@ -143,6 +143,7 @@ if command -v _lt_pause_cap >/dev/null 2>&1; then
   rootward_copy _lt_pause_cap rootward_original_below_cap || return 0
   _lt_pause_cap() {
     if $rootward_strict; then
+      rootward_cold && return 1
       if rootward_trip; then return 0; elif [ "$?" = 2 ]; then return 1; fi
     fi
     rootward_original_below_cap
@@ -157,6 +158,7 @@ if command -v below_abs_lims >/dev/null 2>&1; then
     rootward_cooling_override=false
     rootward_original_below || return 1
     if $rootward_strict; then
+      rootward_cold && return 1
       if rootward_trip; then rootward_cooling_override=true; return 0; elif [ "$?" = 2 ]; then return 1; fi
       if $rootward_waiting; then
         rootward_resume_once || return 1
@@ -197,6 +199,7 @@ if command -v enable_charging >/dev/null 2>&1; then
         return 0
       fi
     fi
+    rootward_cold && return 0
     rootward_original_enable "$@"
   }
 fi
@@ -208,11 +211,38 @@ rootward_waiting=false
 
 # Return 0 to allow a temporary capacity override, 1 for the regular phase,
 # or 2 to pause while an active authorization lacks a safe sensor sample.
+# Alarm authorization is renewed by the Android observer. Expire rapidly if the app
+# loses contact, the clock changes or the user starts a different authorization.
+rootward_alarm() {
+  [ -f "$rootward_dir/alarm-lease" ] || return 1
+  local end goal low high boot wall start up now level hfile health rw_observed_health
+  read -r end goal low high boot wall start < "$rootward_dir/alarm-lease" || return 1
+  rootward_percent "$goal" && [ "${capacity[2]-}" = "$low" ] && [ "${capacity[3]-}" = "$high" ] || return 1
+  [ "$boot" = "$(cat /proc/sys/kernel/random/boot_id)" ] || return 1
+  read -r up _ < /proc/uptime || return 1; up=${up%%.*}; now=$(date +%s) || return 1
+  [ "$up" -ge "$start" ] && [ "$((up-start))" -le 120 ] && [ "$now" -lt "$end" ] &&
+    [ "$now" -ge "$((wall+up-start-2))" ] && [ "$now" -le "$((wall+up-start+2))" ] || return 1
+  set -- "$rootward_dir"/plan-*
+  [ ! -f "$1" ] && [ ! -f "$rootward_dir/resume-once" ] || return 1
+  [ "$(cat "$rootward_dir/alarm-finished" 2>/dev/null)" != "$end" ] || return 1
+  IFS= read -r level < "$battCapacity" && rootward_percent "$level" || return 2
+  if [ "$level" -ge "$high" ] && ! $rootward_waiting; then
+    (umask 077; : > "$rootward_dir/holding") || return 2
+    rootward_waiting=true
+  fi
+  if [ "$level" -ge "$goal" ]; then (umask 077; echo "$end" > "$rootward_dir/alarm-finished"); return 1; fi
+  # Demand a positive health read from the main gauge or ACC's chosen status gauge.
+  hfile="${battCapacity%/*}/health"; [ -e "$hfile" ] || hfile="${battStatus%/*}/health"
+  IFS= read -r health 2>/dev/null < "$hfile" && [ "$health" = Good ] || return 2
+  rootward_trip_sensors "$battCapacity" "${temp:-}" "${battStatus:-}" "${temperature[2]-}" "${temperature[1]-}" 0 || return 2
+  return 0
+}
+
 rootward_trip() {
   local record rw_start rw_until rw_lo rw_hi rw_goal rw_health rw_observed_health
   local rw_now rw_up rw_boot level extra bit marker sensors_ok=true
   set -- "$rootward_dir"/trip.*
-  [ -d "$1" ] || return 1
+  if [ ! -d "$1" ]; then rootward_alarm; return $?; fi
   if [ "$#" -ne 1 ]; then rootward_trip_clear "$@" || :; return 1; fi
   record=$1
   if ! rootward_trip_record "$record" || [ ! -f "$rootward_dir/enabled" ] ||
@@ -284,7 +314,7 @@ rootward_refresh() {
       "$TMPDIR"/*) ;;
       *) if $rootward_loaded; then
            rootward_trip_clear "$rootward_dir"/trip.* || :
-           rm -f "$rootward_dir/loaded-v4-pid"
+           rm -f "$rootward_dir/loaded-v5-pid"
            rootward_loaded=false
          fi;;
     esac
@@ -294,8 +324,8 @@ rootward_refresh() {
   if ! $rootward_loaded; then
     [ "$(stat -c '%u:%g:%a' "$rootward_dir")" = '0:0:700' ] || return 0
     # Publish inside the root-owned directory rather than ACC's shared tmpfs.
-    (umask 077; printf '%s\n' "$$" > "$rootward_dir/loaded-v4-pid.new" &&
-      mv -f "$rootward_dir/loaded-v4-pid.new" "$rootward_dir/loaded-v4-pid") || return 0
+    (umask 077; printf '%s\n' "$$" > "$rootward_dir/loaded-v5-pid.new" &&
+      mv -f "$rootward_dir/loaded-v5-pid.new" "$rootward_dir/loaded-v5-pid") || return 0
     rootward_loaded=true
   fi
 
@@ -334,12 +364,86 @@ rootward_refresh() {
   fi
 }
 
+# Read the actual USB presence separately from the daemon's hold decision.
+# Checkpoints are written infrequently. The event trace exists only after opt-in.
+rootward_cold() {
+  [ "${rootward_strict:-false}" = true ] && [ -f "$rootward_dir/cold" ] || return 1
+  local low warm heat magnitude
+  read -r low warm < "$rootward_dir/cold" && rootward_percent "$low" && rootward_percent "$warm" &&
+    [ "$low" -lt "$warm" ] && [ "$warm" -le 25 ] || return 0
+  case "${temp:-}" in */temp|*/batt_temp) ;; *) return 0;; esac
+  IFS= read -r heat < "$temp" || return 0
+  magnitude=${heat#-}; rootward_uint "$magnitude" && [ "$magnitude" -le 1500 ] || return 0
+  if [ "$heat" -le "$((low*10))" ]; then
+    [ -f "$rootward_dir/cold-held" ] || (umask 077; : > "$rootward_dir/cold-held")
+    return 0
+  fi
+  if [ -f "$rootward_dir/cold-held" ]; then
+    [ "$heat" -ge "$((warm*10))" ] && rm -f "$rootward_dir/cold-held" || return 0
+  fi
+  return 1
+}
+
+rootward_observe() {
+  $rootward_loaded && $rootward_strict || return 0
+  local uptime ignored wall node soc usb status current phase token trace gap signature size
+  [ -r /proc/uptime ] || return 0
+  IFS=' ' read -r uptime ignored < /proc/uptime || return 0
+  uptime=${uptime%%.*}
+  IFS= read -r soc < "$battCapacity" && rootward_percent "$soc" || soc=-
+  if [ "$((uptime-${rootward_beat_at:-0}))" -ge 120 ] || [ -z "${rootward_beat_at:-}" ]; then
+    wall=$(date +%s) || return 0
+    (umask 077; echo "$$ $uptime $wall $soc" > "$rootward_dir/.tick.$$" &&
+      mv -f "$rootward_dir/.tick.$$" "$rootward_dir/tick") || :
+    rootward_beat_at=$uptime
+  fi
+  [ -f "$rootward_dir/recording" ] || { rootward_token=; return 0; }
+  IFS= read -r token < "$rootward_dir/recording" || return 0
+  case "$token" in run.[a-zA-Z0-9][a-zA-Z0-9][a-zA-Z0-9][a-zA-Z0-9][a-zA-Z0-9][a-zA-Z0-9]) ;; *) return 0;; esac
+  trace="$rootward_dir/$token"
+  [ -f "$trace" ] && [ ! -L "$trace" ] || return 0
+  gap=ok
+  if [ "$token" != "${rootward_token:-}" ] || [ "$((uptime-${rootward_observed_at:-0}))" -gt 180 ]; then gap=gap; fi
+  rootward_token=$token; rootward_observed_at=$uptime
+  usb=-
+  for node in /sys/class/power_supply/usb/present /sys/class/power_supply/usb/online; do
+    if [ -r "$node" ] && IFS= read -r usb < "$node"; then break; fi
+  done
+  case "$usb" in 0|1) ;; *) usb=-;; esac
+  status=Unknown
+  if [ -r "${battStatus:-}" ]; then IFS= read -r status < "$battStatus" || status=Unknown; fi
+  case "$status" in 'Not charging') status=Idle;; Charging|Discharging|Full) ;; *) status=Unknown;; esac
+  phase=fill; $rootward_waiting && phase=wait
+  set -- "$rootward_dir"/trip.* "$rootward_dir"/plan-*
+  if [ -d "$1" ] || [ -f "$rootward_dir/resume-once" ]; then phase=override
+  elif [ -f "$2" ]; then phase=reserved; fi
+  if [ -e "$rootward_dir/alarm-lease" ]; then phase=reserved; fi
+  if rootward_cold; then phase=cold; fi
+  signature="$soc $usb $status $phase ${capacity[2]} ${capacity[3]}"
+  if [ "$gap" = ok ] && [ "$signature" = "${rootward_signature:-}" ] && [ "$((uptime-${rootward_trace_at:-0}))" -lt 300 ]; then return 0; fi
+  current=-
+  case "${currFile:-}" in */current_now) IFS= read -r current < "$currFile" || current=-;; esac
+  case "$current" in *[!0-9-]*|'') current=-;; esac
+  wall=$(date +%s) || return 0
+  # A reader can rotate between poll cycles. Append only to the named active run.
+  if [ -f "$trace" ]; then
+    echo "$wall $soc $usb $status $current $phase ${capacity[2]} ${capacity[3]} $gap" >> "$trace" || return 0
+    rootward_trace_at=$uptime; rootward_signature=$signature
+    size=$(wc -c < "$trace")
+    if [ "$size" -gt 110000 ]; then
+      (umask 077; tail -n 1400 "$trace" > "$trace.trim" && mv -f "$trace.trim" "$trace") || :
+    fi
+  fi
+  return 0
+}
+
 src_cfg() {
   rootward_resuming_override=false
   rootward_original_config || return $?
   # is_charging calls set_dp -> src_cfg on every poll, including unplugged
   # samples and when ACC's temperature check short-circuits the upper predicate.
   rootward_refresh
+  rootward_observe
 }
 
 # Return success only for a current, explicit one-shot below the same upper
@@ -359,6 +463,7 @@ rootward_resume_once() {
 }
 
 _ge_pause_cap() {
+  rootward_cold && return 0
   if $rootward_strict; then
     if rootward_trip; then return 1; elif [ "$?" = 2 ]; then return 0; fi
   fi
@@ -378,6 +483,7 @@ _ge_pause_cap() {
 
 _le_resume_cap() {
   rootward_resuming_override=false
+  rootward_cold && return 1
   if $rootward_strict; then
     if rootward_trip; then rootward_resuming_override=true; return 0; elif [ "$?" = 2 ]; then return 1; fi
   fi

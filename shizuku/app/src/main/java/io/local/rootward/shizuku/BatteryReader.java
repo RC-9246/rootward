@@ -36,7 +36,12 @@ public final class BatteryReader extends IBatteryReader.Stub {
   }
 
   @Override
-  public synchronized String appBatteryUsage() {
+  public synchronized String nightWakeStats() { return batteryStats(true); }
+
+  @Override
+  public synchronized String appBatteryUsage() { return batteryStats(false); }
+
+  private String batteryStats(boolean night) {
     if (Process.myUid() != 2000) throw new SecurityException("请以 ADB 模式启动 Shizuku");
     int caller = Binder.getCallingUid();
     java.lang.Process process;
@@ -51,6 +56,10 @@ public final class BatteryReader extends IBatteryReader.Stub {
     FutureTask<String> result =
         new FutureTask<>(
             () -> {
+              if (night) {
+                String snapshot = io.local.rootward.analysis.WakeStats.read(process.getInputStream(), caller);
+                return process.waitFor() == 0 ? snapshot : "";
+              }
               AppBatteryUsage ranking = AppBatteryUsage.read(process.getInputStream(), caller);
               if (process.waitFor() != 0) return "系统电池统计命令未成功完成，请稍后重试。";
               return ranking.report(
@@ -77,6 +86,10 @@ public final class BatteryReader extends IBatteryReader.Stub {
       else process.destroy();
       result.cancel(true);
     }
+  }
+
+  @Override public android.os.Bundle oemPolicy(String id,String before,String target,long deadline) {
+    return OemControl.run(id,before,target,deadline);
   }
 
   @Override

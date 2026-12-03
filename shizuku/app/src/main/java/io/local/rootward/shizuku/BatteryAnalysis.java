@@ -45,7 +45,7 @@ final class BatteryAnalysis {
   }
 
   /** Fit a line to check that the two endpoint counters describe a sufficiently regular charge. */
-  private static final class Run {
+  static final class Run {
     final long start;
     final int firstPct, firstUah;
     long end;
@@ -169,7 +169,7 @@ final class BatteryAnalysis {
     best = null;
   }
 
-  private static double median(List<Double> sorted) {
+  static double median(List<Double> sorted) {
     int n = sorted.size();
     return (sorted.get((n - 1) / 2) + sorted.get(n / 2)) / 2;
   }

@@ -27,12 +27,17 @@ final class OutletDialog {
               + p.getString("status", "")
               + "\n";
     message +=
-        "只选择给这台手机充电的专用插座。归根按电量和温控请求供电，并核对 Home Assistant 上报的开关状态。手机离线或关机时若需保底通电，请在插座或家庭控制器设置超时。";
+        "只选择给这台手机充电的专用插座。归根按电量和温控请求供电，并核对执行设备上报的开关状态。手机离线或关机时若需保底通电，请在插座或家庭控制器设置超时。";
+    if (!p.getString("meter","").isEmpty()) {
+      long at=p.getLong("meterAt",0); Reading reading=Reading.now(a);
+      message+="\n"+DateFormat.getDateTimeInstance().format(new Date(at))+"　"+p.getString("meter","");
+      if(reading!=null && reading.current!=null) message+="\n手机当前电池端净电流　"+Math.round(reading.current/1000d)+" mA";
+    }
     final String description = message;
     if (OutletNetwork.missing(a))
       message += "\n局域网服务器需要允许「附近的设备」。公网 HTTPS 地址可直接使用。";
     AlertDialog.Builder overview = new AlertDialog.Builder(a)
-        .setTitle("Home Assistant 充电插座" + (active ? " · 已开启" : ""))
+        .setTitle("充电插座" + (active ? " · 已开启" : ""))
         .setMessage(message)
         .setNegativeButton("关闭", null)
         .setPositiveButton(
@@ -114,24 +119,31 @@ final class OutletDialog {
   }
 
   private static void configure(Activity a, Runnable refresh) {
+    new AlertDialog.Builder(a).setTitle("选择充电插座").setItems(
+        new String[]{"Home Assistant","Shelly Plug S 局域网直连"},(d,i)->configure(a,refresh,i==1)).setNegativeButton("取消",null).show();
+  }
+
+  private static void configure(Activity a, Runnable refresh, boolean shelly) {
     SharedPreferences p = SmartOutlet.prefs(a);
+    boolean same=shelly=="shelly".equals(p.getString("backend","ha"));
     LinearLayout box = new LinearLayout(a);
     box.setOrientation(LinearLayout.VERTICAL);
     int pad = (int) (20 * a.getResources().getDisplayMetrics().density);
     box.setPadding(pad, 0, pad, 0);
-    EditText host = field(a, box, "HTTPS 服务器", p.getString("origin", ""));
-    EditText id = field(a, box, "充电插座实体 ID", p.getString("entity", ""));
-    id.setHint("switch.phone_charger");
-    EditText token = field(a, box, "长期访问令牌", "");
+    EditText host = field(a, box, shelly?"插座局域网 HTTP 地址":"HTTPS 服务器", same?p.getString("origin",""):"");
+    if(shelly) host.setHint("http://192.168.1.50");
+    EditText id = shelly?null:field(a,box,"充电插座实体 ID",same?p.getString("entity",""):"");
+    if(id!=null)id.setHint("switch.phone_charger");
+    EditText token = field(a, box, shelly?"插座管理员密码（未设可留空）":"长期访问令牌", "");
     token.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
     if (android.os.Build.VERSION.SDK_INT >= 26)
       token.setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_NO);
     TextView status = new TextView(a);
-    status.setText("建议使用单独的 Home Assistant 用户和令牌。连接验证只读取这个开关。");
+    status.setText(shelly?"支持正式固件 2.0 起的 Plus Plug S、Plug S Gen3/Gen4。验证连接仅查询设备和电表。":"建议使用单独的 Home Assistant 用户和令牌。连接验证只读取这个开关。");
     box.addView(status);
     AlertDialog.Builder setup =
         new AlertDialog.Builder(a)
-            .setTitle("连接 Home Assistant")
+            .setTitle(shelly?"连接 Shelly 计量插座":"连接 Home Assistant")
             .setView(DisplayLayout.scrollForm(box))
             .setPositiveButton("验证并保存", null)
             .setNegativeButton("取消", null);
@@ -150,8 +162,8 @@ final class OutletDialog {
               SmartOutlet.setup(
                   a,
                   host.getText().toString(),
-                  id.getText().toString(),
-                  token.getText().toString(),
+                  id==null?"":id.getText().toString(),
+                  token.getText().toString(),shelly,
                   result -> {
                     if (!dlg.isShowing() || a.isDestroyed()) return;
                     dlg.getButton(-1).setEnabled(true);

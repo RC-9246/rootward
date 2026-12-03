@@ -54,7 +54,9 @@ public final class AccBackend {
         public final Boolean forceOff;
         /** Persisted opt-in (null when unavailable). The PID handshake is reported separately. */
         public final Boolean cableHold;
-        public final boolean holding, holdLoaded;
+        public final boolean holding, holdLoaded, coldHeld;
+        public final String freezer;
+        public final long processedAt;
         /** Persisted permission to top up to the previously approved upper threshold once. */
         public final boolean manualResume;
         public final long scheduledAt;
@@ -94,6 +96,10 @@ public final class AccBackend {
                 if (fields.put(key, value) != null) throw new IOException("ACC 返回了重复字段 " + key);
                 if (!key.startsWith("@")) report.append(key).append('=').append(value).append('\n');
             }
+            coldHeld = "true".equals(fields.get("@cold_held"));
+            freezer=fields.get("@freezer");
+            String lastTick=fields.get("@tick");
+            processedAt=lastTick!=null && lastTick.matches("[1-9][0-9]{9}") ? Long.parseLong(lastTick)*1000 : 0;
             snapshotMillis = System.currentTimeMillis();
             String online = fields.get("@usb/online");
             usbOnline = "1".equals(online) || "0".equals(online) ? Integer.valueOf(online) : null;
@@ -228,9 +234,9 @@ public final class AccBackend {
     }
 
     public static synchronized State startDaemon() throws Exception {
-        State saved = snapshot(writeDeadline()
+        State saved = snapshot(StrictHold.ENV + StrictHold.RUNTIME + writeDeadline()
                 + "\"$acc\" -D >/dev/null 2>&1; rc=$?\n"
-                + "case $rc in 0) ;; 9) \"$acc\" -D start </dev/null >/dev/null 2>&1; rc=$?\n"
+                + "case $rc in 0) ;; 9) prepare_daemon_start || exit 83; \"$acc\" -D start </dev/null >/dev/null 2>&1; rc=$?\n"
                 + "  case $rc in 0|8) ;; *) echo 'ACC 启动失败'; exit $rc;; esac\n"
                 + "  for attempt in 1 2 3 4 5; do \"$acc\" -D >/dev/null 2>&1 && break; sleep 1; done;;\n"
                 + "  *) echo '无法确认 ACC 的运行状态'; exit $rc;; esac\n");
@@ -355,6 +361,12 @@ public final class AccBackend {
         return new State(output.replace("\r", ""));
     }
 
+    static synchronized String tools(String script, String action, long low, long high) throws Exception {
+        if (!action.matches("status|recover|cycle-start|cycle-read|cycle-stop|slow|undo|cold|alarm|alarm-clear"))
+            throw new IOException("未知操作。");
+        return runRoot(PROBE + StrictHold.ENV + StrictHold.RUNTIME + script + "\ndo_tool " + action + " " + low + " " + high + "\n");
+    }
+
     private static String runRoot(String command) throws Exception {
         final Process process;
         try {
@@ -368,7 +380,7 @@ public final class AccBackend {
                 byte[] buffer = new byte[4096];
                 int count;
                 while ((count = in.read(buffer)) != -1) {
-                    if (saved.size() + count > 65536) throw new IOException("ACC 输出超过读取上限。");
+                    if (saved.size() + count > 196608) throw new IOException("ACC 输出超过读取上限。");
                     saved.write(buffer, 0, count);
                 }
                 String output = new String(saved.toByteArray(), StandardCharsets.UTF_8).trim();

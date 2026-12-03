@@ -25,6 +25,8 @@ public final class AutomationSignal extends ContentProvider {
   }
   private static Sample latest;
   private static long lastNotice;
+  private static boolean observedAllow;
+  static synchronized boolean observedAllow() { return observedAllow; }
 
   static synchronized void publish(Context c, SharedPreferences p, int phase, int level,
       int lower, int upper, int temperature, boolean boost) {
@@ -39,9 +41,10 @@ public final class AutomationSignal extends ContentProvider {
     s.appointment = boost ? BoostPlan.start(p) : 0;
     s.phase = boost ? "filling" : phase == ChargePhase.WAIT ? "waiting" : phase == ChargePhase.MANUAL ? "manual" : "filling";
     if ((!boost && phase == ChargePhase.WAIT) || p.getBoolean("thermal", false)
-        || p.getBoolean(Reading.HEALTH_HOLD, false)) s.request = "pause";
+        || ClimatePlan.cold(p,temperature) || p.getBoolean(Reading.HEALTH_HOLD, false)) s.request = "pause";
     else if (level < 0 || level > 100 || temperature == Integer.MIN_VALUE) s.request = "unknown";
     else s.request = "allow";
+    observedAllow = "allow".equals(s.request);
     CareEvents.record(c, "养护策略", CareEvent.policy(s.request, phase, level, temperature, lower, upper,
         p.getInt("heat", 40), p.getBoolean("thermal", false), p.getBoolean(Reading.HEALTH_HOLD, false), s.appointment));
     SmartOutlet.observe(c, s.request, s.appointment == 0 ? 0 : BoostPlan.end(p));
@@ -92,10 +95,11 @@ public final class AutomationSignal extends ContentProvider {
       Sample s = latest;
       if (s == null || !caller.equals(s.destination) || !p.getBoolean("watch", false)
           || SystemClock.elapsedRealtime() - s.elapsed > FRESH_MS) return result;
-      if (s.appointment > 0 && (BoostPlan.start(p) != s.appointment
+      if (s.appointment > 0 && (!ClimatePlan.validAlarm(getContext(),p) || BoostPlan.start(p) != s.appointment
           || BoostPlan.stage(p, System.currentTimeMillis(), p.getInt("phase", ChargePhase.FILL), s.level)
               != BoostWindow.Stage.OPEN)) return result;
-      Object[] values = {s.request, s.phase, s.level < 0 ? null : s.level, s.lower, s.upper, s.time};
+      String request = s.request.equals("allow") && ClimatePlan.coldNow(getContext()) ? "pause" : s.request;
+      Object[] values = {request, s.phase, s.level < 0 ? null : s.level, s.lower, s.upper, s.time};
       MatrixCursor.RowBuilder row = result.newRow();
       for (String column : columns) row.add(values[Arrays.asList(COLUMNS).indexOf(column)]);
     }

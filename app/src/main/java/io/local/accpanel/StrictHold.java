@@ -7,12 +7,13 @@ import java.security.MessageDigest;
 /** Installs only the reviewed, bundled plugin on the matching ACC daemon. */
 final class StrictHold {
     static final String VERSION = "v2023.10.16 (202310160)";
-    static final String DIGEST = "bd82494ff67712db3eb08a328fa8bd3e4029c2581cdb1ee592d290115bcbc6f1";
+    static final String DIGEST = "f0fe79a1e0e88e76a879e4b3d6884f9c5bf615c31e8dcebfda026a724dfc6ff5";
+    private static final String V20_DIGEST = "bd82494ff67712db3eb08a328fa8bd3e4029c2581cdb1ee592d290115bcbc6f1";
     private static final String V19_DIGEST = "a5302de0559e9dc101341bec25c40f75f3294112691f06076525b21b9b988f07";
     private static final String LEGACY_DIGEST = "7486deb91b195ae41d9b07396b0a56d2ae98bcaaaf2f2317074ba18fca5a1aaa";
     private static final String V14_DIGEST = "9377b0adb9c5a7162b7236c90fb41b93c57188ad07b8ef28f89dd86befbe65f1";
     private static final String OWNER = "io.local.accpanel/cable-hold/v1";
-    private static final String ENV =
+    static final String ENV =
             "base=/data/adb/vr25/acc-data\ndir=$base/rootward-hold\nplugins=$base/plugins\n"
             + "plugin=$plugins/rootward-hold.sh\nlock=/dev/.vr25/acc/acc.lock\n"
             + "has() { [ -e \"$1\" ] || [ -L \"$1\" ]; }\n"
@@ -30,24 +31,56 @@ final class StrictHold {
             + "matches_plugin() { reg \"$plugin\" && [ \"$(stat -c %a \"$plugin\")\" = 600 ]"
             + " && [ \"$(sha256sum \"$plugin\" | cut -d' ' -f1)\" = \"$1\" ]; }\n"
             + "valid_plugin() { matches_plugin '" + DIGEST + "'; }\n"
+            + "v20_plugin() { matches_plugin '" + V20_DIGEST + "'; }\n"
             + "v19_plugin() { matches_plugin '" + V19_DIGEST + "'; }\n"
             + "v14_plugin() { matches_plugin '" + V14_DIGEST + "'; }\n"
-            + "legacy_plugin() { v19_plugin || v14_plugin || matches_plugin '" + LEGACY_DIGEST + "'; }\n"
-            + "loaded() { local stamp=\"$dir/${1:-loaded-v4-pid}\"; reg \"$stamp\" && [ \"$(stat -c %a \"$stamp\")\" = 600 ] || return 1\n"
+            + "legacy_plugin() { v20_plugin || v19_plugin || v14_plugin || matches_plugin '" + LEGACY_DIGEST + "'; }\n"
+            + "loaded() { local stamp=\"$dir/${1:-loaded-v5-pid}\"; reg \"$stamp\" && [ \"$(stat -c %a \"$stamp\")\" = 600 ] || return 1\n"
             + "  reg \"$lock\" && read -r daemon_pid < \"$lock\" || return 1\n"
             + "  case \"$daemon_pid\" in ''|0|*[!0-9]*) return 1;; esac\n"
             + "  [ \"$(cat \"$stamp\")\" = \"$daemon_pid\" ] && kill -0 \"$daemon_pid\" 2>/dev/null"
             + " && tr '\\000' '\\n' < /proc/\"$daemon_pid\"/cmdline | grep -Fxq /data/adb/vr25/acc/accd.sh; }\n";
 
+    static final String RUNTIME =
+            "pid_ok() {\n"
+            + "  reg \"$lock\" && IFS= read -r pid < \"$lock\" || return 1\n"
+            + "  case \"$pid\" in ''|*[!0-9]*) return 1;; esac\n"
+            + "  [ \"$pid\" -gt 1 ] &&\n"
+            + "    [ \"$(awk '/^Uid:/{print $2}' /proc/\"$pid\"/status)\" = 0 ] &&\n"
+            + "    tr '\\000' '\\n' < /proc/\"$pid\"/cmdline | grep -Fxq /data/adb/vr25/acc/accd.sh\n"
+            + "}\n"
+            + "frozen_group() {\n"
+            + "  local group\n"
+            + "  freezer=unknown; hierarchy=\n"
+            + "  pid_ok || return 0\n"
+            + "  group=$(sed -n 's/^[0-9]*:freezer://p' /proc/\"$pid\"/cgroup)\n"
+            + "  case \"$group\" in *..*|*[!a-zA-Z0-9/_.:-]*|'') ;; /*)\n"
+            + "    if [ \"$group\" = / ]; then freezer=active; return 0; fi\n"
+            + "    case \"$(cat \"/dev/freezer$group/freezer.state\" 2>/dev/null)\" in\n"
+            + "      FROZEN) freezer=frozen; hierarchy=v1; return 0;; THAWED) freezer=active; return 0;; esac;;\n"
+            + "  esac\n"
+            + "  group=$(sed -n 's/^0:://p' /proc/\"$pid\"/cgroup)\n"
+            + "  case \"$group\" in *..*|*[!a-zA-Z0-9/_.:-]*|'') return 0;; /*)\n"
+            + "    case \"$(sed -n 's/^frozen //p' \"/sys/fs/cgroup$group/cgroup.events\" 2>/dev/null)\" in\n"
+            + "      1) freezer=frozen; hierarchy=v2;; 0) freezer=active;; esac;;\n"
+            + "  esac\n"
+            + "}\n"
+            + "# Only move this root subprocess out of a v1 freezer before spawning ACC.\n"
+            + "prepare_daemon_start() {\n"
+            + "  if [ -w /dev/freezer/cgroup.procs ] && grep -Eq '^[0-9]+:freezer:/[^ ]+' /proc/$$/cgroup; then\n"
+            + "    echo \"$$\" > /dev/freezer/cgroup.procs || return 1\n"
+            + "  fi\n"
+            + "}\n";
+
     // Avoid printing phase/health into the raw ACC settings portion of the response.
-    static final String SNAPSHOT = ENV
+    static final String SNAPSHOT = ENV + RUNTIME
             + "hold_setting=unsupported; hold_phase=false; hold_loaded=false; manual_resume=false; scheduled_at=0; trip_target=0; trip_until=0; trip_lo=; trip_hi=\n"
             + "if private_dir; then\n"
             + "  if reg \"$dir/enabled\"; then hold_setting=true; reg \"$dir/holding\" && hold_phase=true\n"
             + "  elif ! has \"$dir/enabled\" && { valid_plugin || legacy_plugin || ! has \"$plugin\"; }; then hold_setting=false; fi\n"
-            + "  if $hold_phase && { valid_plugin || v19_plugin || v14_plugin; } && reg \"$dir/resume-once\"; then manual_resume=true; fi\n"
-            + "  if { valid_plugin || v19_plugin; } && reg \"$dir/enabled\"; then for plan in \"$dir\"/plan-*; do reg \"$plan\" || continue; tail=${plan##*/plan-}; scheduled_at=${tail%%-*}; break; done; fi\n"
-            + "if valid_plugin && reg \"$dir/enabled\"; then\n"
+            + "  if $hold_phase && { valid_plugin || v20_plugin || v19_plugin || v14_plugin; } && reg \"$dir/resume-once\"; then manual_resume=true; fi\n"
+            + "  if { valid_plugin || v20_plugin || v19_plugin; } && reg \"$dir/enabled\"; then for plan in \"$dir\"/plan-*; do reg \"$plan\" || continue; tail=${plan##*/plan-}; scheduled_at=${tail%%-*}; break; done; fi\n"
+            + "if { valid_plugin || v20_plugin; } && reg \"$dir/enabled\"; then\n"
             + "    . \"$plugin\"\n"
             + "    set -- \"$dir\"/trip.*\n"
             + "    if [ \"$#\" = 1 ] && rootward_trip_record \"$1\" && rootward_trip_clock_ok \"$1\" read; then\n"
@@ -57,18 +90,22 @@ final class StrictHold {
             + "  if [ \"$daemon_code\" = 0 ]; then\n"
             + "    if valid_plugin && loaded; then\n"
             + "      hold_loaded=true\n"
+            + "    elif v20_plugin && loaded loaded-v4-pid; then hold_loaded=true;\n"
             + "    elif v19_plugin && loaded loaded-v3-pid; then hold_loaded=true;\n"
             + "    elif v14_plugin && loaded loaded-v2-pid; then hold_loaded=true;\n"
-            + "    elif ! v19_plugin && ! v14_plugin && legacy_plugin && loaded loaded-pid; then hold_loaded=true; fi\n"
+            + "    elif ! v20_plugin && ! v19_plugin && ! v14_plugin && legacy_plugin && loaded loaded-pid; then hold_loaded=true; fi\n"
             + "  fi\n"
             + "elif secure_parent \"$base\" && secure_parent \"$plugins\" && ! has \"$dir\" && ! has \"$plugin\"; then hold_setting=false; fi\n"
+            + "frozen_group; echo @freezer=$freezer\n"
+            + "if private_dir && reg \"$dir/cold-held\" && reg \"$dir/cold\"; then echo @cold_held=true; fi\n"
+            + "if private_dir && valid_plugin && loaded && reg \"$dir/tick\"; then read -r p up at soc < \"$dir/tick\" && [ \"$p\" = \"$daemon_pid\" ] && echo @tick=$at; fi\n"
             + "printf '\\n@hold_setting=%s\\n@hold_phase=%s\\n@hold_loaded=%s\\n@manual_resume=%s\\n' \"$hold_setting\" \"$hold_phase\" \"$hold_loaded\" \"$manual_resume\"\nprintf '@scheduled_at=%s\\n' \"$scheduled_at\"\n"
             + "printf '@trip_target=%s\\n@trip_until=%s\\n@trip_lo=%s\\n@trip_hi=%s\\n' \"$trip_target\" \"$trip_until\" \"$trip_lo\" \"$trip_hi\"\n";
 
     // Load only the locally verified version which owns this record format.
     private static final String CLEAR_TRIP =
             "clear_trip() { set -- \"$dir\"/trip.*; ! has \"$1\" && return 0; "
-            + "valid_plugin && . \"$plugin\" && rootward_trip_clear \"$@\"; }\n";
+            + "{ valid_plugin || v20_plugin; } && . \"$plugin\" && rootward_trip_clear \"$@\"; }\n";
 
     private static final String INSTALL =
             "fail() { echo \"$1\"; exit 83; }\numask 077\n"
@@ -96,12 +133,12 @@ final class StrictHold {
             + "if ! has \"$dir\"; then mkdir -m 700 \"$stage/state\" && chown 0:0 \"$stage/state\" && echo '" + OWNER + "' > \"$stage/state/owner\""
             + " && mv -Tn \"$stage/state\" \"$dir\" || fail '无法创建归根控制目录。'; fi\n"
             + "private_dir || fail '归根控制目录校验失败。'\n"
-            + "for item in enabled holding resume-once loaded-pid loaded-v2-pid loaded-v3-pid loaded-v4-pid; do if has \"$dir/$item\" && ! reg \"$dir/$item\"; then fail '状态文件归属异常。'; fi; done\n"
+            + "for item in enabled holding resume-once loaded-pid loaded-v2-pid loaded-v3-pid loaded-v4-pid loaded-v5-pid; do if has \"$dir/$item\" && ! reg \"$dir/$item\"; then fail '状态文件归属异常。'; fi; done\n"
             + "if ! valid_plugin; then\n"
             + "  printf %s \"$body\" > \"$stage/plugin\" && chmod 600 \"$stage/plugin\" || fail '准备插件失败。'\n"
             + "  [ \"$(sha256sum \"$stage/plugin\" | cut -d' ' -f1)\" = '" + DIGEST + "' ] && /system/bin/sh -n \"$stage/plugin\" || fail '插件校验失败。'\n"
             + "  if legacy_plugin; then\n"
-            + "    set -- \"$dir\"/trip.*; ! has \"$1\" || fail '旧版插件的控制目录存在未知的出行记录。'\n"
+            + "    set -- \"$dir\"/trip.*; v20_plugin || ! has \"$1\" || fail '旧版插件的控制目录存在未知的出行记录。'\n"
 
             + "    cp -p \"$plugin\" \"$stage/previous\" && cmp -s \"$stage/previous\" \"$plugin\" && legacy_plugin && mv -f \"$stage/plugin\" \"$plugin\" || fail '升级旧版插件失败。'\n"
             + "    migrated=true\n"
@@ -119,7 +156,7 @@ final class StrictHold {
             + "  if [ \"$soc\" -ge \"$hi\" ] || { $seed && [ \"$soc\" -gt \"$lo\" ]; }; then"
             + " touch \"$dir/holding\" || fail '初始化保持状态失败。'; else rm -f \"$dir/holding\" || fail '清除旧状态失败。'; fi\n"
             + "  touch \"$dir/enabled\" || fail '无法启用保持。'; fi\n"
-            + "if $migrated || ! loaded; then restarted=true; \"$acc\" -D restart </dev/null >/dev/null 2>&1 || fail 'ACC 重启失败。'\n"
+            + "if $migrated || ! loaded; then prepare_daemon_start || fail '无法为 ACC 准备独立运行环境。'; restarted=true; \"$acc\" -D restart </dev/null >/dev/null 2>&1 || fail 'ACC 重启失败。'\n"
             + "  tries=0; until loaded && \"$acc\" -D >/dev/null 2>&1; do tries=$((tries + 1));"
             + " [ \"$tries\" -lt 18 ] || fail 'ACC 未确认载入插件。'; sleep 1; done; fi\n"
             + "trap - EXIT; rm -rf \"$stage\"\n";
@@ -131,14 +168,14 @@ final class StrictHold {
     private static String command(boolean enable, String body, boolean seed, String precondition) throws Exception {
         if (!enable) return ENV + INSTALL + CLEAR_TRIP
                 + "if has \"$dir\"; then clear_trip && rm -f \"$dir/enabled\" \"$dir/holding\" \"$dir/resume-once\" \"$dir\"/plan-* || fail '停用保持失败。'; fi\n";
-        if (body == null || body.length() > 30000) throw new IOException("归根插件内容异常。");
+        if (body == null || body.length() > 36000) throw new IOException("归根插件内容异常。");
         byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
         StringBuilder digest = new StringBuilder();
         for (byte b : MessageDigest.getInstance("SHA-256").digest(bytes)) {
             digest.append(Character.forDigit((b & 0xff) >>> 4, 16)).append(Character.forDigit(b & 15, 16));
         }
         if (!DIGEST.contentEquals(digest)) throw new IOException("归根插件内容校验失败。");
-        return ENV + INSTALL + precondition + "body='" + body.replace("'", "'\\''") + "'\nseed=" + seed + "\n" + ENABLE;
+        return ENV + RUNTIME + INSTALL + precondition + "body='" + body.replace("'", "'\\''") + "'\nseed=" + seed + "\n" + ENABLE;
     }
 
     private static final String STRICT_ENABLED =
@@ -149,7 +186,7 @@ final class StrictHold {
     private static final String NO_TRIP =
             "set -- \"$dir\"/trip.*\n"
             + "if has \"$1\"; then\n"
-            + "  [ \"$#\" = 1 ] && valid_plugin && . \"$plugin\" && rootward_trip_record \"$1\" || fail '存在未能核验的出行记录。'\n"
+            + "  [ \"$#\" = 1 ] && { valid_plugin || v20_plugin; } && . \"$plugin\" && rootward_trip_record \"$1\" || fail '存在未能核验的出行记录。'\n"
             + "  previous=$1\n"
             + "  if rootward_trip_clock_ok \"$previous\" read; then\n"
             + "    limits=$(\"$acc\" -sp '^(resume_capacity|pause_capacity|resume_temp)=') || fail '无法核对原出行授权。'\n"
@@ -199,7 +236,7 @@ final class StrictHold {
             throw new IOException("请选择有效的出行电量与 10–360 分钟的时限。");
         String existing = STRICT_ENABLED + NO_TRIP
             + "set -- \"$dir\"/plan-*; ! has \"$1\" && ! has \"$dir/resume-once\" || fail '请先取消普通预约或手动继续充电。'\n"
-            + "{ valid_plugin && loaded; } || { v19_plugin && loaded loaded-v3-pid; } "
+            + "{ valid_plugin && loaded; } || { v20_plugin && loaded loaded-v4-pid; } || { v19_plugin && loaded loaded-v3-pid; } "
             + "|| { v14_plugin && loaded loaded-v2-pid; } || { matches_plugin '" + LEGACY_DIGEST
             + "' && loaded loaded-pid; } || fail '请先确认已启用并运行严格巡航。'\n";
         return command(true, pluginBody, false, existing) + NO_TRIP

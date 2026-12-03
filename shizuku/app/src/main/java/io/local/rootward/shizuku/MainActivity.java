@@ -20,6 +20,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public final class MainActivity extends Activity {
+  private static final int EXPORT_SAMPLES = 9, EXPORT_CAPACITY = 10;
   private static final int GREEN = 0xff135d49;
   private int ink, surface;
   private SharedPreferences prefs;
@@ -142,6 +143,7 @@ public final class MainActivity extends Activity {
     reminderSettings = btn(control, "打开提醒通知设置", v -> openReminderSettings());
     btn(control, "设置电量与温度阈值", v -> configure(null));
     btn(control, "保存与切换养护方案", v -> CareProfiles.show(this, prefs, this::applyLimits));
+    btn(control, "低温保护与闹钟补电", v -> ClimatePlan.show(this,this::refreshWatch));
     btn(control, "打开系统电池设置", v -> PowerCareDialog.settings(this, false));
     btn(control, "打开系统省电设置", v -> PowerCareDialog.settings(this, true));
     LinearLayout hw = card(root, "兼容设备充电开关", surface);
@@ -153,6 +155,7 @@ public final class MainActivity extends Activity {
     cruise.setOnClickListener(v -> toggleCruise());
     pauseDriver = btn(hw, "手动暂停充电", v -> shell.setPaused(true));
     resumeDriver = btn(hw, "恢复系统自动充电", v -> shell.setPaused(false));
+    btn(hw,"按系统版本查看原厂电池保护",v->OemDialog.show(this,shell));
     btn(hw, "查看系统原生限充", v -> NativeLimitsDialog.open(this, shell));
     LinearLayout sh = card(root, "Shizuku 驱动诊断", surface);
     shizStatus = text(sh, "", 15, ink, false);
@@ -187,27 +190,16 @@ public final class MainActivity extends Activity {
     btn(history, "查看养护历史与接电记录", v -> historyReport());
     btn(history, "查看单段电池曲线", v -> SessionHistory.open(this));
     btn(history, "查看策略与执行记录", v -> CareEvents.show(this, Long.MAX_VALUE));
+    btn(history, "验证本轮跨插拔巡航", v -> ObservedCycle.show(this));
+    btn(history, "容量月报、夜间与配件诊断", v -> AnalysisTools.show(this,shell::nightUsage));
     btn(history, "用量与容量分析", v -> batteryAnalysis());
     text(history, "最近 1 小时电量 · 0–100%", 13, ink, false);
     graph = new Graph();
     history.addView(graph, new LinearLayout.LayoutParams(-1, px(75)));
-    btn(
-        history,
-        "导出最近 30 天 CSV",
-        v -> {
-          Intent i =
-              new Intent(Intent.ACTION_CREATE_DOCUMENT)
-                  .addCategory(Intent.CATEGORY_OPENABLE)
-                  .setType("text/csv")
-                  .putExtra(Intent.EXTRA_TITLE, "Rootward-battery.csv");
-          try {
-            startActivityForResult(i, 9);
-          } catch (ActivityNotFoundException e) {
-            msg("没有可用的文件选择器");
-          }
-        });
+    btn(history, "导出最近 30 天 CSV", v -> chooseExport(EXPORT_SAMPLES, "Rootward-battery.csv"));
+    btn(history, "导出容量与换电记录 CSV", v -> chooseExport(EXPORT_CAPACITY, "Rootward-capacity.csv"));
     btn(history, "连接本机自动化应用", v -> automationSettings());
-    btn(history, "Home Assistant 充电插座", v -> OutletDialog.show(this, this::refreshWatch));
+    btn(history, "充电插座 · Home Assistant / Shelly", v -> OutletDialog.show(this, this::refreshWatch));
     shell =
         new ShellLink(
             this,
@@ -364,6 +356,7 @@ public final class MainActivity extends Activity {
                 : "记录已暂停。")
             + " 插拔不重置阶段。" + controlHint
             + (on && !WatchService.running ? " 正在等待记录服务启动。" : "")
+            + (on && ClimatePlan.cold(prefs, r==null?Integer.MIN_VALUE:r.temp) ? " 低温保护生效，等待回温。" : "")
             + (on && r != null && r.healthHold(prefs) ? " 系统电池保护生效，自动补电暂停。" : "")
             + (on && !blocked.isEmpty() ? " " + blocked : ""));
     manual.setChecked(p == ChargePhase.MANUAL);
@@ -497,7 +490,7 @@ public final class MainActivity extends Activity {
                 ChargePhase.sample(prefs.getInt("phase", ChargePhase.FILL), live.level, lo, hi);
             boolean hot =
                 HardwareCruise.hot(
-                    prefs.getBoolean("thermal", false), live.temp, prefs.getInt("heat", 40)) || live.healthHold(prefs);
+                    prefs.getBoolean("thermal", false), live.temp, prefs.getInt("heat", 40)) || ClimatePlan.cold(prefs,live.temp) || live.healthHold(prefs);
             boolean planned = BoostPlan.permits(prefs, live.time, phase, live.level, live.temp, hot);
             boolean held =
                 hot || live.temp == Integer.MIN_VALUE || (phase == ChargePhase.WAIT && !planned);
@@ -738,16 +731,35 @@ public final class MainActivity extends Activity {
     Toast.makeText(this, m, Toast.LENGTH_LONG).show();
   }
 
+  private void chooseExport(int requestCode, String name) {
+    Intent document = new Intent(Intent.ACTION_CREATE_DOCUMENT)
+        .addCategory(Intent.CATEGORY_OPENABLE)
+        .setType("text/csv")
+        .putExtra(Intent.EXTRA_TITLE, name);
+    try {
+      startActivityForResult(document, requestCode);
+    } catch (ActivityNotFoundException unavailable) {
+      msg("没有可用的文件选择器");
+    }
+  }
+
   @Override
   protected void onActivityResult(int code, int result, Intent d) {
     super.onActivityResult(code, result, d);
-    if (code != 9 || result != RESULT_OK || d == null || d.getData() == null) return;
+        if (code == io.local.rootward.shizuku.AnalysisTools.EXPORT_HISTORY) {
+            if (result == RESULT_OK && d != null && d.getData() != null)
+                io.local.rootward.shizuku.AnalysisTools.saveHistory(this, d.getData());
+            return;
+        }
+    if ((code != EXPORT_SAMPLES && code != EXPORT_CAPACITY)
+        || result != RESULT_OK || d == null || d.getData() == null) return;
     Uri uri = d.getData();
     files.execute(
         () -> {
           try (Archive store = new Archive(getApplicationContext());
               OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
-            store.exportCsv(out);
+            if (code == EXPORT_CAPACITY) LongTerm.exportCsv(store.getReadableDatabase(), out);
+            else store.exportCsv(out);
             runOnUiThread(() -> msg("已导出记录"));
           } catch (IOException | RuntimeException e) {
             runOnUiThread(() -> msg("无法写入文件"));

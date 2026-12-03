@@ -35,7 +35,7 @@ final class ShellLink {
   private String observedBattery = "";
   private int observed = ChargeBehaviour.UNAVAILABLE;
   private volatile int session;
-  private Consumer<String> waitingForUsage;
+  private Consumer<Boolean> waitingForUsage;
 
   private final Runnable timeout =
       () -> {
@@ -72,7 +72,7 @@ final class ShellLink {
     args =
         new Shizuku.UserServiceArgs(new ComponentName(activity, BatteryReader.class))
             .tag("rootward-diagnostics")
-            .version(5)
+            .version(10)
             .daemon(false)
             .processNameSuffix("battery_reader");
   }
@@ -210,9 +210,9 @@ final class ShellLink {
                       disconnected(this);
                       return;
                     }
-                    Consumer<String> waiting = waitingForUsage;
+                    Consumer<Boolean> waiting = waitingForUsage;
                     waitingForUsage = null;
-                    if (waiting != null) appUsage(waiting);
+                    if (waiting != null) waiting.accept(true);
                     else run(ChargeBehaviour.PROBE);
                   });
             }
@@ -238,7 +238,15 @@ final class ShellLink {
     refresh();
   }
 
+  void nightUsage(io.local.rootward.analysis.DeviceDiagnostics.Result callback) {
+    readUsage(true, answer -> callback.accept(answer.startsWith("{") ? answer : ""));
+  }
+
   void appUsage(Consumer<String> callback) {
+    readUsage(false, callback);
+  }
+
+  private void readUsage(boolean night, Consumer<String> callback) {
     if (closed) return;
     if (busy || waitingForUsage != null) {
       callback.accept("另一项诊断正在进行，请稍后重试。");
@@ -251,7 +259,10 @@ final class ShellLink {
         if (ObserverApp.shellPermission() && Shizuku.pingBinder() && Shizuku.getUid() == 2000) {
           if (!binding) start();
           if (binding) {
-            waitingForUsage = callback;
+            waitingForUsage = connected -> {
+              if (connected) readUsage(night, callback);
+              else callback.accept("Shizuku 连接失败或超时，请检查服务后重试。");
+            };
             return;
           }
         }
@@ -267,7 +278,9 @@ final class ShellLink {
         () -> {
           String report = "Shizuku 连接已断开，请重新读取。";
           try {
-            if (generation == session && live(gateway, target)) report = target.appBatteryUsage();
+            if (generation == session && live(gateway, target)) {
+              report = night ? target.nightWakeStats() : target.appBatteryUsage();
+            }
           } catch (RemoteException | RuntimeException ignored) {
           }
           String answer = report;
@@ -284,6 +297,22 @@ final class ShellLink {
         });
   }
 
+  void oem(String id,String before,String goal,LimitsResult cb) {
+    int g=session; IBinder gateway=server; IBatteryReader service=reader;
+    if(closed || busy || !live(gateway,service)) {cb.accept(null); return;}
+    long deadline=android.os.SystemClock.elapsedRealtime()+15000;
+    busy=true;refresh();
+    worker.execute(()->{
+      android.os.Bundle r=null;
+      try {
+        if(g==session && live(gateway,service) && (goal.isEmpty() || !prefs.getBoolean("cruise",false)))
+          r=service.oemPolicy(id,before,goal,deadline);
+      }catch(RemoteException | RuntimeException ignored){}
+      android.os.Bundle result=r;
+      main.post(()->{if(closed)return; if(g==session){busy=false;refresh();}
+        cb.accept(g==session && live(gateway,service)?result:null);});
+    });
+  }
   interface LimitsResult {
     void accept(android.os.Bundle result);
   }
@@ -384,6 +413,7 @@ final class ShellLink {
               } else {
                 if (generation != session || !live(gateway, target)) throw new RemoteException();
                 // The UserService checks its process UID and reads the node back after each write.
+                if (action == ChargeBehaviour.RESUME && ClimatePlan.coldNow(context)) throw new IllegalStateException("低温保护生效");
                 result =
                     target.chargeMode(battery, action).getInt("mode", ChargeBehaviour.UNCONFIRMED);
                 resumed = action == ChargeBehaviour.RESUME && result == ChargeBehaviour.AUTO;
@@ -444,9 +474,9 @@ final class ShellLink {
 
   private void release() {
     ++session;
-    Consumer<String> waiting = waitingForUsage;
+    Consumer<Boolean> waiting = waitingForUsage;
     waitingForUsage = null;
-    if (waiting != null && !closed) waiting.accept("Shizuku 连接失败或超时，请检查服务后重试。");
+    if (waiting != null && !closed) waiting.accept(false);
     ServiceConnection old = connection;
     connection = null;
     server = null;

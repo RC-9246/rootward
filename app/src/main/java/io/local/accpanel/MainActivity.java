@@ -42,7 +42,7 @@ public final class MainActivity extends Activity implements BatteryView.Actions 
     private static final long CONTROL_REFRESH_MS = 60_000;
     private final Handler handler = new Handler(Looper.getMainLooper());
     // A recreated activity queues its fresh read behind any write already submitted by the old one.
-    private static final ExecutorService ACC_WORK = Executors.newSingleThreadExecutor();
+    static final ExecutorService ACC_WORK = Executors.newSingleThreadExecutor();
     private History history;
     private final Runnable sampleAgain = new Runnable() {
         @Override public void run() {
@@ -90,6 +90,8 @@ public final class MainActivity extends Activity implements BatteryView.Actions 
             });
         }
         setContentView(ui.root);
+        if (RootAlarm.enabled(this) || io.local.rootward.shizuku.RootSampling.recording(this))
+            io.local.rootward.shizuku.RootSampling.update(this);
         ui.restore(bundle);
         refresh();
     }
@@ -182,7 +184,7 @@ public final class MainActivity extends Activity implements BatteryView.Actions 
     }
 
     private boolean canWrite() {
-        return state != null && state.lower <= 100 && state.upper <= 100 && "运行中".equals(state.daemon);
+        return state != null && state.lower <= 100 && state.upper <= 100 && "运行中".equals(state.daemon) && !"frozen".equals(state.freezer);
     }
 
     private int thresholdBand(int level) {
@@ -207,6 +209,7 @@ public final class MainActivity extends Activity implements BatteryView.Actions 
     private String policyDescription() {
         if (state == null) return busy ? "正在向 ACC 读取充电上限和恢复条件。"
                 : getString(R.string.root_authorization_hint, getString(R.string.app_name));
+        if ("frozen".equals(state.freezer)) return "系统已冻结 ACC。请打开「巡航检查与养护工具」核对并恢复。";
         if (!"运行中".equals(state.daemon)) return "ACC 守护进程状态为「" + state.daemon + "」。已保存的阈值可能尚未执行。";
         if (state.driverTempTenths != null && state.driverTempTenths >= state.maxTemp * 10)
             return "上次驱动温度已达到 " + state.maxTemp + "°C 暂停线。恢复温度设为 " + state.resumeTemp + "°C。";
@@ -233,7 +236,8 @@ public final class MainActivity extends Activity implements BatteryView.Actions 
         String details = Build.MODEL + " · Android " + Build.VERSION.RELEASE + "\n系统报告电压 " + voltage
                 + "\n状态、温度和电流来自 Android。功率取上报电流与电压乘积的绝对值，双电芯的传感器口径可能与整包不同。适配器输入功率未知。健康状态为系统分类。";
         if (state != null) {
-            driver = "ACC " + state.version + " · 守护进程" + state.daemon;
+            driver = "ACC " + state.version + " · " + ("frozen".equals(state.freezer) ? "守护进程已冻结" : "守护进程"+state.daemon);
+            if(state.processedAt>0) driver+=" · 最近处理 "+new SimpleDateFormat("HH:mm:ss",Locale.ROOT).format(new Date(state.processedAt));
             settings = "设备设置   " + state.capacityRange() + "  ·  "
                     + state.resumeTemp + "–" + state.maxTemp + " °C";
             if (!canWrite()) settings += "\n此配置仅供查看。请检查 ACC 守护进程及控制单位。";
@@ -420,8 +424,10 @@ public final class MainActivity extends Activity implements BatteryView.Actions 
     @Override public void startDaemon() {
         if (state != null && "已停止".equals(state.daemon)) run(START_DAEMON, 0, 0);
     }
-    private String readHoldPlugin() throws IOException {
-        try (InputStream source = getResources().openRawResource(R.raw.rootward_hold)) {
+    @Override public void careTools() { RootTools.show(this); }
+    String readHoldPlugin() throws IOException { return raw(R.raw.rootward_hold); }
+    String raw(int resource) throws IOException {
+        try (InputStream source = getResources().openRawResource(resource)) {
             ByteArrayOutputStream bytes = new ByteArrayOutputStream();
             byte[] buffer = new byte[4096];
             int n;
@@ -547,6 +553,11 @@ public final class MainActivity extends Activity implements BatteryView.Actions 
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == io.local.rootward.shizuku.AnalysisTools.EXPORT_HISTORY) {
+            if (resultCode == RESULT_OK && data != null && data.getData() != null)
+                io.local.rootward.shizuku.AnalysisTools.saveHistory(this, data.getData());
+            return;
+        }
         if (requestCode == AccModule.CREATE_ZIP && resultCode == RESULT_OK
                 && data != null && data.getData() != null) {
             AccModule.export(getApplicationContext(), data.getData());

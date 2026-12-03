@@ -80,10 +80,11 @@ final class SmartOutlet {
 
   private static String desired(Context c) {
     SharedPreferences policy = ObserverApp.prefs(c);
+    if (ClimatePlan.coldNow(c)) return prefs(c).getBoolean("active",false) ? "pause" : "stop_during_fault";
     if (!prefs(c).getBoolean("active", false) || !policy.getBoolean("watch", false))
       return policy.getBoolean(Reading.HEALTH_HOLD, false) ? "stop_during_fault" : "stop";
     Sample s = latest;
-    return s == null ? "unknown" : s.current(policy);
+    return s == null || (s.until > 0 && !ClimatePlan.validAlarm(c,policy)) ? "unknown" : s.current(policy);
   }
 
   static synchronized void stop(Context c, Runnable finished) {
@@ -100,11 +101,18 @@ final class SmartOutlet {
     } else finished.run();
   }
 
-  private static HaSwitch api(SharedPreferences p) throws Exception {
+  private static OutletClient api(SharedPreferences p) throws Exception {
+    if ("shelly".equals(p.getString("backend","ha"))) {
+      return new ShellyPlug(p.getString("origin",""),p.getString("entity",""),OutletSecret.open(p.getString("secret","")));
+    }
     return new HaSwitch(
         p.getString("origin", ""),
         p.getString("entity", ""),
         OutletSecret.open(p.getString("secret", "")));
+  }
+
+  private static void meter(SharedPreferences p,HaSwitch.State state) {
+    if(!state.meter.isEmpty()) p.edit().putString("meter",state.meter).putLong("meterAt",System.currentTimeMillis()).apply();
   }
 
   private static String status(SharedPreferences p, String message) {
@@ -120,6 +128,7 @@ final class SmartOutlet {
     String text = e.getMessage();
     if (e instanceof IOException && text != null && text.matches("Home Assistant 返回 HTTP [0-9]{3}"))
       return text;
+    if (e instanceof IOException && text!=null && text.startsWith("Shelly")) return text;
     return "未确认插座状态，请检查网络、HTTPS 证书、令牌或实体"
         + (OutletNetwork.missing(c) ? "。访问局域网服务器时，请在充电插座页面授予局域网权限" : "");
   }
@@ -162,8 +171,9 @@ final class SmartOutlet {
     String own = p.getString("owner", "");
     if (own.isEmpty() && !prefs(c).getBoolean("active", false)) return outcome(c, "插座联动已关闭。", false);
     try {
-      HaSwitch api = api(p);
+      OutletClient api = api(p);
       HaSwitch.State s = api.read();
+      meter(p,s);
       String request = desired(c);
       OutletPolicy.Step step = OutletPolicy.decide(request, s.mode, s.changed, own);
       if (step == OutletPolicy.Step.CLEAR) {
@@ -195,8 +205,8 @@ final class SmartOutlet {
       api.set(on);
       CareEvents.action(c, "充电插座", on ? "已提交通电指令，待回读。" : "已提交断电指令，待回读。");
       HaSwitch.State actual = api.read();
-      if (!actual.mode.equals(on ? "on" : "off")
-          || (!on && (actual.changed.isEmpty() || actual.changed.equals(s.changed))))
+      meter(p,actual);
+      if (!api.confirms(s,actual,on))
         return outcome(c, "指令已发送，插座回读尚未确认。", true);
       mark(p, on ? "" : actual.changed);
       return outcome(c, on ? "已回读：插座恢复通电。" : "已回读：插座停止供电。", false);
@@ -210,6 +220,9 @@ final class SmartOutlet {
   }
 
   static void setup(Context c, String origin, String entity, String token, Done done) {
+    setup(c,origin,entity,token,false,done);
+  }
+  static void setup(Context c, String origin, String entity, String token, boolean shelly, Done done) {
     Context app = c.getApplicationContext();
     IO.execute(
         () -> {
@@ -219,7 +232,15 @@ final class SmartOutlet {
               reply(done, "请先停用联动并核对上次断电状态，再更换配置。");
               return;
             }
-            HaSwitch api = new HaSwitch(origin, entity, token);
+            OutletClient api;
+            String host, target;
+            if (shelly) {
+              ShellyPlug plug=new ShellyPlug(origin,"",token);
+              target=plug.verify(); host=plug.origin; api=plug;
+            } else {
+              HaSwitch ha=new HaSwitch(origin, entity, token);
+              target=ha.entity; host=ha.origin; api=ha;
+            }
             HaSwitch.State s = api.read();
             if (!s.known()) {
               reply(done, "实体未回报可用的开关状态。");
@@ -227,8 +248,9 @@ final class SmartOutlet {
             }
             if (!p.edit()
                 .putString("secret", OutletSecret.seal(token))
-                .putString("origin", api.origin)
-                .putString("entity", api.entity)
+                .putString("origin", host).putString("backend",shelly?"shelly":"ha")
+                .putString("meter",s.meter).putLong("meterAt",System.currentTimeMillis())
+                .putString("entity", target)
                 .commit()) throw new IOException();
             reply(done, status(p, "连接验证成功，插座报告" + (s.mode.equals("on") ? "通电。" : "断电。")));
           } catch (IllegalArgumentException e) {
@@ -245,8 +267,9 @@ final class SmartOutlet {
         () -> {
           SharedPreferences p = prefs(app);
           try {
-            HaSwitch api = api(p);
+            OutletClient api = api(p);
             HaSwitch.State s = api.read();
+            meter(p,s);
             if (recover && p.getBoolean("active", false)) {
               reply(done, "请先停用联动。");
               return;
@@ -255,6 +278,7 @@ final class SmartOutlet {
               reply(done, outcome(app, "插座状态未知，请稍后再检查。", true));
               return;
             }
+            if (recover && ClimatePlan.coldNow(app)) { reply(done,"正在等待有效的回温读数。"); return; }
             if (recover && s.mode.equals("off")) {
               CareEvents.action(app, "充电插座", "准备按用户要求恢复供电。");
               api.set(true);

@@ -1,6 +1,6 @@
 # 归根 ACC 1.9 与无 root 1.6
 
-2026 年 12 月 2 日。ACC 版最低 Android 6.0，无 root 版最低 Android 7.0。两版使用 SDK 37.2 构建，目标 API 37，沿用各自原有包名和签名。[安装包、源码与 SHA-256](https://github.com/RC-9246/rootward/tree/downloads/v1.9)
+2026 年 12 月 2 日。ACC 版最低 Android 6.0，无 root 版最低 Android 7.0。两版使用 SDK 37.2 构建，目标 API 37，沿用各自原有包名和签名。[安装包、源码与 SHA-256](https://github.com/RC-9246/rootward/releases/tag/v1.9)
 
 ## 75% 停充后重新插线
 
@@ -38,7 +38,7 @@
 
 ## 从源码复核安装包
 
-分别解压本版本两份源码 ZIP，在干净目录使用原发布密钥、SDK 37.2 和 Build Tools 37.0.0 重新构建。两份重建 APK 与参与上述测试的签名 APK 均逐字节相同，签名和 16 KB 对齐检查通过。第三方使用自己的密钥构建时，签名会不同。APK 发布证书的 SHA-256 为 `5ba3cfd2ea2bc2a4764783f97d281f6cc462b08ec008c9199ea226dcb66f7002`。[发布文件校验值](https://github.com/RC-9246/rootward/blob/downloads/v1.9/SHA256SUMS)
+分别解压本版本两份源码 ZIP，在干净目录使用原发布密钥、SDK 37.2 和 Build Tools 37.0.0 重新构建。两份重建 APK 与参与上述测试的签名 APK 均逐字节相同，签名和 16 KB 对齐检查通过。第三方使用自己的密钥构建时，签名会不同。APK 发布证书的 SHA-256 为 `5ba3cfd2ea2bc2a4764783f97d281f6cc462b08ec008c9199ea226dcb66f7002`。[发布文件校验值](https://github.com/RC-9246/rootward/releases/download/v1.9/SHA256SUMS)
 
 ## 硬件验证范围
 

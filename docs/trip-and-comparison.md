@@ -1,6 +1,6 @@
 # 归根 ACC 2.0 与无 root 1.7
 
-[下载签名 APK、源码与校验值](https://github.com/RC-9246/rootward/tree/downloads/v2.0) · [AlDente 和 Android 同类工具逐项对照](five-round-comparison.md)
+[下载签名 APK、源码与校验值](https://github.com/RC-9246/rootward/releases/tag/v2.0) · [AlDente 和 Android 同类工具逐项对照](five-round-comparison.md)
 
 ## 平时 50%–75%，今天想充到 90%
 

@@ -39,4 +39,4 @@ AlDente、Chargie、ACC、Amply、AccuBattery、Battery Guru、Home Assistant �
 | Rootward-1.8.apk | `38e50807adefd26ff41a524f5aba98871bca2e4618da8463c7826d6dded4d926` |
 | Rootward-Shizuku-1.5.apk | `da6f56eb7b29d29353a8e5f4d5fced971b30d567e859fd6c137eef677ba29a9b` |
 
-[逐轮机器记录](five-round-results.json) · [本版安装包与源码](https://github.com/RC-9246/rootward/tree/downloads/v1.8) · [下载文件校验表](https://raw.githubusercontent.com/RC-9246/rootward/downloads/v1.8/SHA256SUMS)
+[逐轮机器记录](five-round-results.json) · [本版安装包与源码](https://github.com/RC-9246/rootward/releases/tag/v1.8) · [下载文件校验表](https://github.com/RC-9246/rootward/releases/download/v1.8/SHA256SUMS)

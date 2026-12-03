@@ -56,3 +56,5 @@ ACC 版签名 APK 内置 VR25 发布的原版 ACC 模块。首次安装时，在
 构建脚本会签名并验证 APK，输出为 `build/Rootward.apk`。首次构建会在项目上一级的 `signing/` 生成 `accpanel.p12` 和 `passphrase`。也可以在构建前将 `ACC_SIGNING_DIR` 指向自己的签名目录。
 
 请私下备份签名目录中的两个文件。构建更新时复用该目录，Android 才能用同一签名覆盖安装原版本。应用包名为 `io.local.accpanel`。
+
+发布新版本时，给对应的源码提交打标签，在该版本的 GitHub Release 中上传签名 APK、源码包和 `SHA256SUMS`，并更新本页的安装包链接。

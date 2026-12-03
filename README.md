@@ -1,5 +1,14 @@
 # 归根 · 签名安装包
 
+## ACC 2.1 和无 root 1.8
+
+| 版本 | 最低系统 | 安装包 | 对应源码 |
+| --- | --- | --- | --- |
+| ACC 2.1 | Android 6.0 | [签名 APK](https://raw.githubusercontent.com/RC-9246/rootward/downloads/v2.1/Rootward-2.1.apk) | [完整源码 ZIP](https://raw.githubusercontent.com/RC-9246/rootward/downloads/v2.1/Rootward-2.1-source.zip) |
+| 无 root 1.8 | Android 7.0 | [签名 APK](https://raw.githubusercontent.com/RC-9246/rootward/downloads/v2.1/Rootward-Shizuku-1.8.apk) | [源码与离线查看器](https://raw.githubusercontent.com/RC-9246/rootward/downloads/v2.1/Rootward-Shizuku-1.8-source.zip) |
+
+支持跨插拔巡航实测、低温与闹钟补电、容量月报和配件对比。两版的控制权限和硬件要求见[十一项能力与五轮测试](https://github.com/RC-9246/rootward/blob/d898b4bd8a834b481de2e6de78dc14415503f854/docs/care-extensions.md)。[本版 SHA-256](v2.1/SHA256SUMS)
+
 ## ACC 2.0 和无 root 1.7
 
 | 版本 | 最低系统 | 安装包 | 对应源码 |

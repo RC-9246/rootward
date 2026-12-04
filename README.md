@@ -2,11 +2,13 @@
 
 # Rootward · 归根
 
-![Android charge limits, trip top-ups, and battery history.](docs/readme/rootward-intro-en.svg)
+<img src="docs/readme/rootward-icon.svg" alt="Rootward app icon" width="52" height="52">
+
+**Android battery care with daily charge ranges, one-time trip top-ups, and charging history you can check.**
 
 Choose ACC for a compatible rooted phone or Shizuku for stock Android. Basic monitoring and reminders do not require Shizuku.
 
-[简体中文 ↓](#zh-cn) · [☆ Star](https://github.com/RC-9246/rootward) · [Release notes, source archives and checksums](https://github.com/RC-9246/rootward/releases/tag/v2.2.2) · [Report device compatibility](https://github.com/RC-9246/rootward/issues)
+[简体中文 ↓](#zh-cn) · [Release notes, source archives and checksums](https://github.com/RC-9246/rootward/releases/tag/v2.2.2) · [Report device compatibility](https://github.com/RC-9246/rootward/issues)
 
 **Jump to:** [Why Rootward?](#why-en) · [Download](#download-en) · [Find your setup](#start-en) · [Charge-cycle diagram](#flow-en) · [Comparisons](#compare-en) · [First-run verification](#verify-en) · [FAQ](#faq-en) · [Report a device](#report-en)
 
@@ -165,11 +167,13 @@ A useful [compatibility report](https://github.com/RC-9246/rootward/issues/new) 
 
 # 简体中文 · 归根
 
-![Android 电池养护：区间限充、出行补电与充电记录。](docs/readme/rootward-intro-zh.svg)
+<img src="docs/readme/rootward-icon.svg" alt="归根 App 图标" width="52" height="52">
+
+**按日常区间充电，出门临时补电，事后用记录核对。**
 
 兼容的 Root 设备可用 ACC 版，原厂系统可用 Shizuku 版。基础监测和提醒不需要 Shizuku 授权。
 
-[返回英文](#en) · [☆ Star](https://github.com/RC-9246/rootward) · [发布说明、源码包与校验值](https://github.com/RC-9246/rootward/releases/tag/v2.2.2) · [反馈机型兼容性](https://github.com/RC-9246/rootward/issues)
+[返回英文](#en) · [发布说明、源码包与校验值](https://github.com/RC-9246/rootward/releases/tag/v2.2.2) · [反馈机型兼容性](https://github.com/RC-9246/rootward/issues)
 
 **快速导航：** [为什么选归根](#why-zh) · [下载与选版](#download-zh) · [按场景选](#start-zh) · [充电过程示意](#flow-zh) · [竞品对照](#compare-zh) · [首次试用](#verify-zh) · [常见问题](#faq-zh) · [反馈机型](#report-zh)
 

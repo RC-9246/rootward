@@ -2,6 +2,10 @@
 
 # Rootward · 归根
 
+[![Star Rootward on GitHub](https://img.shields.io/github/stars/RC-9246/rootward?style=for-the-badge&label=Star%20on%20GitHub&color=DAA520)](https://github.com/RC-9246/rootward)
+
+If Rootward helps you manage charging, **give it a ⭐ Star** at the top of this GitHub page.
+
 **Keep a daily charge range. Charge higher when you need to. See what actually happened.** Rootward combines charge control, departure planning and battery diagnostics in one Android app, with an ACC edition for compatible rooted phones and a Shizuku edition that works as a monitor on stock Android.
 
 [简体中文 ↓](#zh-cn) · [Release notes, source archives and checksums](https://github.com/RC-9246/rootward/releases/tag/v2.2.2) · [Report device compatibility](https://github.com/RC-9246/rootward/issues)
@@ -162,6 +166,10 @@ A useful [compatibility report](https://github.com/RC-9246/rootward/issues/new) 
 <a id="zh-cn"></a>
 
 # 简体中文 · 归根
+
+[![在 GitHub 给归根点 Star](https://img.shields.io/github/stars/RC-9246/rootward?style=for-the-badge&label=Star%20on%20GitHub&color=DAA520)](https://github.com/RC-9246/rootward)
+
+如果归根帮你管好了充电，欢迎点仓库右上角的 **⭐ Star** 支持项目。
 
 **平时守住充电区间，出门临时多充，事后还能核对。** 归根把充电控制、出发计划和电池诊断放进同一个 Android App：兼容的 Root 手机用 ACC 版，原厂系统可用 Shizuku 版监测，支持控制的设备再开启对应方式。
 

@@ -2,9 +2,22 @@
 
 # Rootward · 归根
 
-**Android battery care you can verify.** Set a daily charge range, make a one-time exception for a trip, and check what actually happened. Rootward offers an **ACC edition for compatible rooted devices** and a **Shizuku edition for stock Android**. Monitoring and reminders in the Shizuku edition do not require Shizuku or root.
+**Keep a daily charge range. Charge higher when you need to. See what actually happened.** Rootward combines charge control, departure planning and battery diagnostics in one Android app, with an ACC edition for compatible rooted phones and a Shizuku edition that works as a monitor on stock Android.
 
 [简体中文 ↓](#zh-cn) · [Release notes, source archives and checksums](https://github.com/RC-9246/rootward/releases/tag/v2.2.2) · [Report device compatibility](https://github.com/RC-9246/rootward/issues)
+
+## Why choose Rootward?
+
+**Example: 50–75% every day, 90% just for a trip.** After reaching 75%, charge-range control can keep waiting for 50% even if you reconnect at 60%. Set a one-time 90% trip target without changing the daily rule. The override ends when it reaches the target, expires or is canceled.
+
+| If you currently use… | What Rootward adds |
+| --- | --- |
+| **A fixed limit in Android Settings** | A daily range with separate stop and resume levels on a compatible control path, a remembered cycle after reconnecting, and a temporary higher target that leaves the daily rule intact. |
+| **ACC configured by hand** | Save and switch named profiles covering battery and temperature thresholds, then read back all four values after applying. Use a one-time top-up or follow the next system alarm without rewriting your normal thresholds. |
+| **A battery monitor or a charge alarm** | Keep the charts **and** use a supported controller when one is available. In the Shizuku edition, inspect the rule decision, driver or outlet acknowledgment, and subsequent Android reading separately, then compare sessions or export CSV. |
+| **A dedicated USB charging controller** | On a compatible phone, control charging without buying a separate USB device. Otherwise, reuse a supported dedicated Home Assistant/Shelly outlet, or stay in reminder-only mode. An independent USB controller can still be a better choice when the phone/app must be out of the loop. |
+
+**The difference is control plus verification:** use the level of control your phone supports, change it temporarily without losing your daily policy, and check the result. Actual charging control is hardware- and firmware-dependent. [See the full comparison ↓](#compare-en)
 
 ## Download and choose an edition
 
@@ -14,13 +27,6 @@
 | **[Shizuku 1.8.4 APK](https://github.com/RC-9246/rootward/releases/download/v2.2.2/Rootward-Shizuku-1.8.4.apk)** | Android **7.0+** (API 24); no root; Shizuku is optional | A supported shell-writable kernel interface, a supported manufacturer protection setting, or a configured dedicated Home Assistant/Shelly outlet, depending on the device and mode. Without a compatible control path, the app **monitors and reminds; it does not stop charging**. |
 
 Both builds target Android 17 and use separate package IDs. You can install both, but avoid having multiple controllers manage the same charging path. The current app interface is Simplified Chinese; this English README is not a claim of an English UI.
-
-## Why Rootward
-
-- **A charge range that survives unplugging.** Set a daily range of **50–75%**. After reaching 75%, reconnecting at 60% does not start a new charge cycle: Rootward keeps waiting for 50%, subject to the selected control path and protection conditions. If you are still on the way *up* to 75%, passing 60% does not stop that charge.
-- **Temporary exceptions without losing your routine.** Continue to the usual cap, schedule a top-up, or explicitly set a one-time higher trip target. A trip override ends when the target is reached, the deadline expires or you cancel. The Shizuku edition also offers per-day departure plans and can estimate a lead time from usable local charging history.
-- **See the rule, the response and the result.** ACC profiles read back all four charge/temperature thresholds after applying them. Shizuku execution history separates the policy decision, driver or outlet acknowledgment, and later Android readings. A successful command is not proof that battery current reached zero.
-- **Use the parts your phone supports.** Start with local recording and reminders. Add Shizuku diagnostics, a compatible device switch, or an external outlet only if needed. Both editions include six home-screen themes and resizable widgets that follow the app theme.
 
 ## Feature and compatibility matrix
 
@@ -42,6 +48,8 @@ Both builds target Android 17 and use separate package IDs. You can install both
 - **Dedicated external outlet:** use Home Assistant or supported metering Shelly Plug S models/firmware. This switches power **at the wall**, not charging inside the phone. Supported Shelly setups expose wall watts and cumulative Wh; automatic restoration is constrained to an outlet still marked as switched off by Rootward. Local-network access on Android 17 may require permission. Use a dedicated charger outlet, not one serving other equipment.
 
 [Shizuku setup and ROM-specific details](shizuku/README.md) · [Home Assistant setup](shizuku/home-assistant/README.md) · [Android compatibility and test scope](docs/android-compatibility.md)
+
+<a id="compare-en"></a>
 
 ## How it compares
 
@@ -74,9 +82,22 @@ Battery-side power is estimated from the phone's voltage and net battery current
 
 # 简体中文 · 归根
 
-**能核对执行结果的 Android 电池养护工具。** 日常设一个充电区间，出门前临时补电，再从记录里看清规则、执行回执和实际充电状态。归根有面向兼容 Root 设备的 **ACC 版**，也有面向原厂系统的 **Shizuku 版**。后者的记录和提醒不需要 Root，也不需要 Shizuku。
+**平时守住充电区间，出门临时多充，事后还能核对。** 归根把充电控制、出发计划和电池诊断放进同一个 Android App：兼容的 Root 手机用 ACC 版，原厂系统可用 Shizuku 版监测，支持控制的设备再开启对应方式。
 
 [返回英文](#en) · [发布说明、源码包与校验值](https://github.com/RC-9246/rootward/releases/tag/v2.2.2) · [反馈机型兼容性](https://github.com/RC-9246/rootward/issues)
+
+## 为什么选归根？
+
+**举个实际例子：平时用 50–75%，出门那天才充到 90%。** 到过 75% 后，60% 重插仍可继续等到 50% 才复充；临时设 90% 出行目标，不需要改掉日常规则。达标、到期或取消后，自动退出本次临时策略。
+
+| 如果你现在用的是… | 归根实际多做了什么 |
+| --- | --- |
+| **系统自带的固定限充** | 在兼容的控制路径上分别设停充线、复充线；记住这一轮是否已到上限，重插不从头算；临时提一次目标也不用改日常区间。 |
+| **手动配置 ACC** | 把电量和温度的四个阈值存成命名方案，切换后逐项读回。要提前充电，可以用单次补电或跟随下一个系统闹钟，不必反复手改日常设置。 |
+| **电池监测工具或充电提醒** | 归根保留曲线和记录，有兼容方式还能执行。Shizuku 版分开显示「策略为什么这么判断」「驱动或插座有没有响应」「Android 后来测到什么」，还能在应用内对比两段记录或导出 CSV。 |
+| **专用 USB 充电控制器** | 内核支持时，不用再买专用硬件。不支持时，可以复用受支持的 Home Assistant／Shelly 专用插座，或者只开提醒。若需要脱离手机和 App 独立控制，专用 USB 硬件依然有优势。 |
+
+**归根的优势是把控制和验证放在一起：**按设备能力选路径，临时补电不破坏日常规则，执行完还能核对效果。真正能否停充仍取决于机型、固件和所用路径。[看完整竞品对照 ↓](#compare-zh)
 
 ## 下载与选版
 
@@ -86,13 +107,6 @@ Battery-side power is estimated from the phone's voltage and net battery current
 | **[Shizuku 1.8.4 APK](https://github.com/RC-9246/rootward/releases/download/v2.2.2/Rootward-Shizuku-1.8.4.apk)** | **Android 7.0+**（API 24）；无需 Root，Shizuku 可选 | 视机型和模式而定：兼容的可写内核接口、受支持的原厂保护设置，或已配置的 Home Assistant／Shelly 专用插座。没有可用执行路径时，**只能监测和提醒，不会切断充电**。 |
 
 两版目标系统均为 Android 17，包名独立，可并存，但不建议让多个控制器同时管理同一路充电。当前应用界面为简体中文。
-
-## 归根的优势
-
-- **跨插拔也记得这轮充到哪了。** 日常设为 **50–75%**：到 75% 停充后，回落到 60% 重插，仍等到 50% 才判断能否恢复；但如果这轮原本就在从低电量往上充，经过 60% 不会误停。实际供电是否停止取决于所用执行路径和保护条件。
-- **临时用电不必重设日常规则。** 可以手动继续充到日常上限、预约一次补电，或单次设定更高的出行目标。达标、到期或手动取消即退出出行模式。Shizuku 版还能逐日设置出发计划，并用可用的本机充电记录估算提前量。
-- **区分「想怎么充」「指令是否执行」和「电池实际在做什么」。** ACC 方案应用后逐项读回四个阈值；Shizuku 版把策略判断、驱动或插座回执、随后 Android 读数分开记录。指令成功不等于实测电流已归零。
-- **按设备能力启用，不用一次开齐。** 先开本机记录和提醒，需要时才加 Shizuku 诊断、兼容驱动或外接插座。两版均有六套首页主题和随主题配色、可调整大小的桌面小组件。
 
 ## 两版功能对照
 
@@ -114,6 +128,8 @@ Battery-side power is estimated from the phone's voltage and net battery current
 - **专用外接插座：**支持 Home Assistant 或文档列明的 Shelly 计量插座与固件。切断的是**墙端供电**，不是手机内部的充电通路。兼容的 Shelly 可读墙端 W 和累计 Wh；只有仍带归根本次断电标记的插座才会自动恢复。Android 17 的局域网访问可能需要授权。请给充电器使用专用插座，不要连带其他设备。
 
 [Shizuku 操作与固件范围](shizuku/README.md) · [Home Assistant 配置](shizuku/home-assistant/README.md) · [Android 版本与验证矩阵](docs/android-compatibility.md)
+
+<a id="compare-zh"></a>
 
 ## 与其他工具怎么选？
 

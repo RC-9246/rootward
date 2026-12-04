@@ -32,6 +32,14 @@
 | **[ACC 2.2.2 APK](https://github.com/RC-9246/rootward/releases/download/v2.2.2/Rootward-2.2.2.apk)** | Android **6.0+** (API 23); working root and ACC for control | ACC operates a supported hardware charging switch. Root access alone does not guarantee this switch exists or works. |
 | **[Shizuku 1.8.4 APK](https://github.com/RC-9246/rootward/releases/download/v2.2.2/Rootward-Shizuku-1.8.4.apk)** | Android **7.0+** (API 24); no root; Shizuku is optional | A supported shell-writable kernel interface, a supported manufacturer protection setting, or a configured dedicated Home Assistant/Shelly outlet, depending on the device and mode. Without a compatible control path, the app **monitors and reminds; it does not stop charging**. |
 
+### Physical-device compatibility
+
+| Phone / ROM | Control path and tested build | Confirmed on that phone | Not confirmed by this test |
+| --- | --- | --- | --- |
+| **OnePlus 8T** / exact ROM build not listed in the [test record](docs/care-extensions.md#本次验证) | Root + ACC; Rootward ACC **2.0 → 2.1** in-place upgrade | The new plugin was loaded, the daemon was running, and the existing **50% resume / 75% stop** and temperature configuration was preserved. | A complete physical **stop → reconnect and wait → resume** cycle, or equivalent results on the current 2.2.2 build or a different ROM. |
+
+**Don't see your phone? Treat physical charging control as unverified.** The Shizuku edition can still be used for monitoring and reminders on a supported Android version. [Emulator and controlled tests](docs/android-compatibility.md) are separate from phone results. [Add a device report](#report-en).
+
 Both builds target Android 17 and use separate package IDs. You can install both, but avoid having multiple controllers manage the same charging path. The current app interface is Simplified Chinese; this English README is not a claim of an English UI.
 
 <a id="start-en"></a>
@@ -184,6 +192,14 @@ A useful [compatibility report](https://github.com/RC-9246/rootward/issues/new) 
 | --- | --- | --- |
 | **[ACC 2.2.2 APK](https://github.com/RC-9246/rootward/releases/download/v2.2.2/Rootward-2.2.2.apk)** | **Android 6.0+**（API 23）；控制需可用的 Root 和 ACC | ACC 经设备支持的硬件充电开关执行。**能 Root 不等于内核能停充。** |
 | **[Shizuku 1.8.4 APK](https://github.com/RC-9246/rootward/releases/download/v2.2.2/Rootward-Shizuku-1.8.4.apk)** | **Android 7.0+**（API 24）；无需 Root，Shizuku 可选 | 视机型和模式而定：兼容的可写内核接口、受支持的原厂保护设置，或已配置的 Home Assistant／Shelly 专用插座。没有可用执行路径时，**只能监测和提醒，不会切断充电**。 |
+
+### 实机兼容表
+
+| 机型／ROM | 控制方式与受测版本 | 真机确认到哪一步 | 这次未确认什么 |
+| --- | --- | --- | --- |
+| **一加 8T**／[测试记录](docs/care-extensions.md#本次验证)未注明具体 ROM 版本号 | Root＋ACC；归根 ACC **2.0 → 2.1** 覆盖升级 | 新插件载入、守护进程运行，原有 **50% 复充／75% 停充**和温控配置保持不变。 | 未在该次真机测试中跑完整的**实际停充 → 重插仍等 → 恢复充电**；也未据此确认当前 2.2.2 或其他 ROM 的表现。 |
+
+**没列出你的机型，就先把实际控充视为未验证。** 在支持的 Android 版本上，仍可用 Shizuku 版做监测和提醒。[模拟器和受控测试](docs/android-compatibility.md)不算真机结果。[提交机型实测](#report-zh)。
 
 两版目标系统均为 Android 17，包名独立，可并存，但不建议让多个控制器同时管理同一路充电。当前应用界面为简体中文。
 

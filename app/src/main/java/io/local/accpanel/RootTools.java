@@ -92,35 +92,7 @@ final class RootTools {
                   call(a, "status", 0, 0, r -> slow(a, r));
                   break;
                 case 3:
-                  AnalysisTools.show(
-                      a,
-                      cb ->
-                          MainActivity.ACC_WORK.execute(
-                              () -> {
-                                String result = "";
-                                Process run = null;
-                                try {
-                                  run =
-                                      new ProcessBuilder(
-                                              "su",
-                                              "-c",
-                                              "/system/bin/dumpsys -t 6 batterystats -c --charged")
-                                          .redirectErrorStream(true)
-                                          .start();
-                                  result =
-                                      WakeStats.read(
-                                          run.getInputStream(), android.os.Process.myUid());
-                                  if (run.waitFor() != 0) result = "";
-                                } catch (Exception ignored) {
-                                } finally {
-                                  if (run != null) run.destroy();
-                                }
-                                String value = result;
-                                a.runOnUiThread(
-                                    () -> {
-                                      if (!a.isDestroyed()) cb.accept(value);
-                                    });
-                              }));
+                  analysis(a);
                   break;
                 case 4:
                   confirm(
@@ -142,6 +114,38 @@ final class RootTools {
             })
         .setNegativeButton("关闭", null)
         .show();
+  }
+
+  static void analysis(MainActivity a) {
+    AnalysisTools.show(
+        a,
+        cb ->
+            MainActivity.ACC_WORK.execute(
+                () -> {
+                  String result = "";
+                  Process run = null;
+                  try {
+                    run =
+                        new ProcessBuilder(
+                                "su",
+                                "-c",
+                                "/system/bin/dumpsys -t 6 batterystats -c --charged")
+                            .redirectErrorStream(true)
+                            .start();
+                    result =
+                        WakeStats.read(
+                            run.getInputStream(), android.os.Process.myUid());
+                    if (run.waitFor() != 0) result = "";
+                  } catch (Exception ignored) {
+                  } finally {
+                    if (run != null) run.destroy();
+                  }
+                  String value = result;
+                  a.runOnUiThread(
+                      () -> {
+                        if (!a.isDestroyed()) cb.accept(value);
+                      });
+                }));
   }
 
   static void notifications(MainActivity a) {

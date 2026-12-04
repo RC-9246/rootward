@@ -1,0 +1,9 @@
+<resources>
+    <style name="MotionDialogWindow" parent="@android:style/Animation.Dialog">
+        <item name="android:windowEnterAnimation">@anim/motion_dialog_in</item>
+        <item name="android:windowExitAnimation">@anim/motion_dialog_out</item>
+    </style>
+    <style name="MotionAlert" parent="@android:style/ThemeOverlay.Material.Dialog.Alert">
+        <item name="android:windowAnimationStyle">@style/MotionDialogWindow</item>
+    </style>
+</resources>

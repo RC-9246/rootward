@@ -210,7 +210,7 @@ public final class WatchService extends Service {
               true));
       sendBroadcast(new Intent(UPDATE).setPackage(getPackageName()));
     }
-    CareWidget.refresh(this);
+    CareWidget.refreshSampled(this, r);
   }
 
   private boolean checkBoost(SharedPreferences p, Reading r, int phase, boolean hardware) {

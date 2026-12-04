@@ -180,7 +180,7 @@ public final class AccBackend {
             return value > 100 ? "%（超出电量范围）" : "%";
         }
 
-        String capacityRange() {
+        public String capacityRange() {
             String loUnit = capacityUnit(lower), hiUnit = capacityUnit(upper);
             return lower + (loUnit.equals(hiUnit) ? "" : loUnit) + "–" + upper + hiUnit;
         }

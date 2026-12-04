@@ -6,6 +6,8 @@ export LC_ALL=C
 export TZ=UTC
 project_dir="$(cd "$(dirname "$0")" && pwd)"
 source_dir="$project_dir/app/src/main"
+# Both editions ship the same built-in themes. The Shizuku source tree stays independently buildable.
+theme_source="$project_dir/shizuku/app/src/main"
 build_dir="$project_dir/build"
 sdk_dir="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
 if [[ -z "$sdk_dir" ]]; then
@@ -41,15 +43,20 @@ cleanup() {
 trap cleanup EXIT
 mkdir -p "$stage/gen" "$stage/classes" "$stage/dex"
 "$tools_dir/aapt2" compile --dir "$source_dir/res" -o "$stage/resources.zip"
+# Both editions share widget layouts and dialog motion resources.
+widget_res="$project_dir/shizuku/app/src/main/res"
+"$tools_dir/aapt2" compile "$widget_res/layout/care_widget.xml" "$widget_res/layout/care_widget_compact.xml" \
+    "$widget_res/drawable/widget_background.xml" "$widget_res/xml/care_widget.xml" \
+    "$widget_res/anim/motion_dialog_in.xml" "$widget_res/anim/motion_dialog_out.xml" "$widget_res/values/motion.xml" -o "$stage/widgets.zip"
 "$tools_dir/aapt2" link --manifest "$source_dir/AndroidManifest.xml" \
-    -I "$android_jar" --java "$stage/gen" -o "$stage/resources.apk" "$stage/resources.zip"
+    -I "$android_jar" -A "$theme_source/assets" --java "$stage/gen" -o "$stage/resources.apk" "$stage/resources.zip" "$stage/widgets.zip"
 
 sources=()
 while IFS= read -r -d '' source_file; do sources+=("$source_file"); done \
-    < <(find "$source_dir/java" "$stage/gen" -name '*.java' -print0)
+    < <(find "$source_dir/java" "$theme_source/java/io/github/rootleaf/ui" "$stage/gen" -name '*.java' -print0)
 while IFS= read -r -d '' file; do sources+=("$file"); done \
     < <(find "$project_dir/shizuku/app/src/main/java/io/local/rootward/analysis" -name '*.java' -print0)
-for type in AnalysisTools Archive Reading LongTerm AccessoryTrial BatteryAnalysis SessionSeries SessionStats UsageWindow ThresholdPace CareEvent ChargePhase; do
+for type in AnalysisTools Archive Reading BatteryWidget LongTerm AccessoryTrial BatteryAnalysis SessionSeries SessionStats UsageWindow ThresholdPace CareEvent ChargePhase; do
     sources+=("$project_dir/shizuku/app/src/main/java/io/local/rootward/shizuku/$type.java")
 done
 javac -encoding UTF-8 --release 8 -g:source,lines -cp "$android_jar" -d "$stage/classes" "${sources[@]}"

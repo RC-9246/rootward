@@ -112,7 +112,7 @@ final class PowerCareDialog {
     int average = Integer.MIN_VALUE;
     long energy = Long.MIN_VALUE;
     if (bm != null) {
-      average = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_AVERAGE);
+      average = io.local.rootward.analysis.BatteryProperties.read(bm, BatteryManager.BATTERY_PROPERTY_CURRENT_AVERAGE);
       energy = bm.getLongProperty(BatteryManager.BATTERY_PROPERTY_ENERGY_COUNTER);
     }
     Reading r = Reading.now(a);

@@ -1,6 +1,8 @@
 # 归根 · Shizuku | Rootward
 
-无需 root 的 Android 电池养护工具。支持 Android 7.0 及以上，界面使用中文，包名为 `io.local.rootward.shizuku`，可与归根 ACC 版并存。[下载已发布的 1.8 APK](https://github.com/RC-9246/rootward/releases/download/v2.1/Rootward-Shizuku-1.8.apk)
+无需 root 的 Android 电池养护工具。支持 Android 7.0 及以上，界面使用中文，包名为 `io.local.rootward.shizuku`，可与归根 ACC 版并存。[下载已发布的 1.8.4 APK](https://github.com/RC-9246/rootward/releases/download/v2.2.2/Rootward-Shizuku-1.8.4.apk)
+
+1.8.4 的首页可切换六套界面主题。桌面电池养护和功率组件会随所选主题更新配色。「本机记录」可按更换的电池查看容量月报和导出长期记录。
 
 1.8 可验证一次真实跨插拔巡航、设低温与回温线、跟随系统闹钟补电，也可查看容量月报、待机与配件对比。有相应硬件时可接入 Shelly 计量插座、读写已识别的原厂限充设置或查看部件能耗。[新功能入口、适用条件与实测结果](https://github.com/RC-9246/rootward/blob/main/docs/care-extensions.md)
 
@@ -44,7 +46,7 @@
 
 「保存与切换养护方案」提供长期接电（45%–55%、38°C）、日常（50%–75%、40°C）和出行（65%–90%、40°C）三个可选起点。也可按当前阈值保存命名方案。确认应用后，已开启的提醒、巡航或插座采用新的阈值。修改系统固件的原生上下限有单独的入口。
 
-在桌面的小组件列表添加「归根 · 电池养护」，可查看电量、温度、Android 充放电状态、当前策略和上下限。点时间可刷新，点其余区域打开归根。记录开启时随采样刷新；停止记录时仍可手动读一次。
+在「本机记录 → 添加桌面小组件」或桌面的小组件列表中，可添加「电池养护」和「电池端功率」。养护组件显示电量、温度、充放电状态、策略和上下限。功率组件显示电池端电流、电压及估算功率，点开进入养护分析。两者均支持缩放，点「刷新」可重新读取系统数据。开启记录后随采样更新，系统缺测字段显示为「—」。
 
 在系统快捷设置中编辑磁贴并添加「归根」。展开面板可查看当前阶段和保护状态，点按后进入补电计划。修改目标需在解锁后的 App 中确认。
 
@@ -142,7 +144,7 @@
 ./build.sh
 ```
 
-构建过程从 Maven Central 和 Google Maven 下载固定版本的依赖并验证 SHA-256，然后签名及校验 `build/Rootward-Shizuku-1.8.apk`。默认与 ACC 版共用仓库外的 `signing/` 目录，可用 `ACC_SIGNING_DIR` 设置其他私有目录。自行构建的更新包需复用同一签名密钥。
+构建过程从 Maven Central 和 Google Maven 下载固定版本的依赖并验证 SHA-256，然后签名及校验 `build/Rootward-Shizuku-1.8.4.apk`。默认与 ACC 版共用仓库外的 `signing/` 目录，可用 `ACC_SIGNING_DIR` 设置其他私有目录。自行构建的更新包需复用同一签名密钥。
 
 Android 7 使用系统的传统通知。Android 8 起，若单独关闭电量与温度提醒渠道，归根会提示并提供对应的系统设置入口。
 

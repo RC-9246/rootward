@@ -36,7 +36,7 @@ import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-public final class MainActivity extends Activity implements BatteryView.Actions {
+public final class MainActivity extends Activity implements BatteryView.Actions, io.github.rootleaf.ui.ThemePack.Host {
     private static final int READ = 0, CAPACITY = 1, TEMPERATURE = 2, CABLE_HOLD = 3, READ_PHASE = 4, MANUAL_RESUME = 5, START_DAEMON = 6, SCHEDULE = 7, PROFILE = 8, TRIP = 9;
     private static final long SAMPLE_INTERVAL_MS = 10_000;
     private static final long CONTROL_REFRESH_MS = 60_000;
@@ -79,7 +79,23 @@ public final class MainActivity extends Activity implements BatteryView.Actions 
         battery = (BatteryManager) getSystemService(Context.BATTERY_SERVICE);
         History retained = (History) getLastNonConfigurationInstance();
         history = retained != null ? retained : new History();
-        ui = new BatteryView(this, this);
+        buildInterface(bundle);
+        if (RootAlarm.enabled(this) || io.local.rootward.shizuku.RootSampling.recording(this))
+            io.local.rootward.shizuku.RootSampling.update(this);
+        if (bundle == null) handleWidget(getIntent());
+        refresh();
+    }
+
+    @Override public View onInterfaceThemeChanged() {
+        Bundle displayState = new Bundle();
+        ui.save(displayState);
+        buildInterface(displayState);
+        render();
+        return ui.themeTransitionView();
+    }
+
+    private void buildInterface(Bundle bundle) {
+        ui = new BatteryView(this, this, history.homeReadings);
         if (Build.VERSION.SDK_INT >= 30) {
             getWindow().setDecorFitsSystemWindows(false);
             ui.root.setOnApplyWindowInsetsListener((view, insets) -> {
@@ -90,10 +106,24 @@ public final class MainActivity extends Activity implements BatteryView.Actions 
             });
         }
         setContentView(ui.root);
-        if (RootAlarm.enabled(this) || io.local.rootward.shizuku.RootSampling.recording(this))
-            io.local.rootward.shizuku.RootSampling.update(this);
         ui.restore(bundle);
-        refresh();
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleWidget(intent);
+    }
+
+    private void handleWidget(Intent intent) {
+        String action = intent.getAction();
+        if (io.local.rootward.shizuku.AccWidget.CONTROLS.equals(action)) {
+            intent.setAction(null);
+            ui.openChargeControls();
+        } else if (io.local.rootward.shizuku.BatteryWidget.ANALYSIS.equals(action)) {
+            intent.setAction(null);
+            RootTools.analysis(this);
+        }
     }
 
     @Override protected void onSaveInstanceState(Bundle state) {
@@ -103,6 +133,7 @@ public final class MainActivity extends Activity implements BatteryView.Actions 
 
     @Override protected void onStart() {
         super.onStart();
+        if (!ui.hasCurrentTheme()) onInterfaceThemeChanged();
         refreshPhase = state != null;
         sampleAgain.run();
     }
@@ -133,7 +164,7 @@ public final class MainActivity extends Activity implements BatteryView.Actions 
             health = condition(b.getIntExtra(BatteryManager.EXTRA_HEALTH, 0));
         } else health = "未知";
         if (present && battery != null) {
-            int ua = battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW);
+            int ua = io.local.rootward.analysis.BatteryProperties.read(battery, BatteryManager.BATTERY_PROPERTY_CURRENT_NOW);
             if (ua != Integer.MIN_VALUE) ma = ua / 1000f;
         }
         batteryLevel = level;
@@ -275,6 +306,9 @@ public final class MainActivity extends Activity implements BatteryView.Actions 
                     + (state.holdLoaded ? "。" : "（阶段已保存，插件待载入）。");
         if (!window.isEmpty()) policy += "\n预约补电窗口  " + window + "，温控允许时可提前补电。";
         ui.setElectrical(voltage, batteryWatts, powerFlow(), policy);
+        String entry = state == null ? "尚无 ACC 驱动回读" : checked + "  " + driver;
+        ui.updateThemeHome(batteryLevel, cellTemperature, charging + " · " + policy,
+                "系统电流  " + current + "    电池端功率  " + batteryWatts + "\n" + driver, entry);
     }
 
     private String tripUnavailable() {
@@ -507,6 +541,7 @@ public final class MainActivity extends Activity implements BatteryView.Actions 
                     busy = false;
                     AccBackend.State previous = state;
                     state = result;
+                    io.local.rootward.shizuku.AccWidget.remember(this, result);
                     lastControlRead = SystemClock.elapsedRealtime();
                     checked = new SimpleDateFormat("HH:mm:ss", Locale.ROOT).format(new Date(result.snapshotMillis));
                     if (previous == null || action == CAPACITY || action == PROFILE || previous.lower != result.lower || previous.upper != result.upper)
@@ -526,6 +561,7 @@ public final class MainActivity extends Activity implements BatteryView.Actions 
                     }
                     busy = false;
                     state = null;
+                    io.local.rootward.shizuku.AccWidget.remember(this, null);
                     problem = (reading ? "读取失败，请刷新" : "写入未确认，请刷新核对")
                             + " · " + (err.getMessage() == null ? "ACC 暂不可用" : err.getMessage());
                     render();

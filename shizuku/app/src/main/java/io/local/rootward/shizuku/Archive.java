@@ -87,6 +87,17 @@ final class Archive extends SQLiteOpenHelper {
     EventPage(String message, long olderThan) { this.message = message; this.olderThan = olderThan; }
   }
 
+  String latestThemeEvent() {
+    long cutoff = System.currentTimeMillis() - 30L * 86400000;
+    try (Cursor row = getReadableDatabase().rawQuery(
+        "SELECT ts,source,detail FROM care_events WHERE ts>=? ORDER BY id DESC LIMIT 1",
+        new String[]{Long.toString(cutoff)})) {
+      if (!row.moveToFirst()) return "尚无养护事件";
+      return java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT)
+          .format(new java.util.Date(row.getLong(0))) + "  " + row.getString(1) + "\n" + row.getString(2);
+    }
+  }
+
   EventPage eventPage(long now, long beforeId) {
     SQLiteDatabase db = getWritableDatabase();
     expireEvents(db, now);

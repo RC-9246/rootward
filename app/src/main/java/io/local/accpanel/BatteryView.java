@@ -1,6 +1,11 @@
 package io.local.accpanel;
 
 import android.app.Activity;
+import io.github.rootleaf.ui.ThemeHome;
+import io.github.rootleaf.ui.ThemePack;
+import io.github.rootleaf.ui.UiMotion;
+import static io.github.rootleaf.ui.ThemeHome.setTextIfChanged;
+import android.animation.ValueAnimator;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.graphics.Canvas;
@@ -10,6 +15,7 @@ import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.util.TypedValue;
@@ -48,13 +54,12 @@ public final class BatteryView {
     private final Actions actions;
     private final boolean dark;
     private final int bg, surface, ink, quiet, line, accent, washed;
-    private static final int HERO = 0xff163d34;
-    private static final int MINT = 0xffb9f2bd;
-    private static final int PALE = 0xffd7eadf;
+    private final ThemePack theme;
+    private final ThemeHome themeHome;
     private static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT;
     private static final int WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
 
-    private TextView percentage, charge, supply, temp, currentValue, condition, driver, configured, diagnostics;
+    private TextView charge, supply, temp, currentValue, condition, driver, configured, diagnostics;
     private TextView voltageValue, powerValue, flowText, policyText, thermalState, markLegend;
     private TextView cableHoldState;
     private Button cableHoldButton, cableHoldReload, startDaemon;
@@ -74,17 +79,17 @@ public final class BatteryView {
     private boolean writable, working;
 
     public BatteryView(Activity activity, Actions actions) {
+        this(activity, actions, new ThemeHome.Readings());
+    }
+
+    public BatteryView(Activity activity, Actions actions, ThemeHome.Readings readings) {
         this.activity = activity;
         this.actions = actions;
         dark = (activity.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
                 == Configuration.UI_MODE_NIGHT_YES;
-        bg = color(0xfff3f5ef, 0xff121815);
-        surface = color(0xffffffff, 0xff1e2723);
-        ink = color(0xff192b23, 0xffedf5ed);
-        quiet = color(0xff51645a, 0xffb4c7bb);
-        line = color(0xffdbe2da, 0xff38453d);
-        accent = color(0xff255f44, 0xffb7eac2);
-        washed = color(0xffdfebdf, 0xff33473a);
+        theme = ThemePack.load(activity, true);
+        bg = theme.page; surface = theme.surface; ink = theme.ink; quiet = theme.muted;
+        line = theme.rule; accent = theme.accent; washed = theme.soft;
 
         LinearLayout shell = column();
         shell.setBackgroundColor(bg);
@@ -106,6 +111,8 @@ public final class BatteryView {
         switcher.setBackground(shape(washed, 14, 0));
         dashboardTab = actionButton("仪表盘", washed, accent);
         controlsTab = actionButton("充电控制", washed, accent);
+        configureTab(dashboardTab);
+        configureTab(controlsTab);
         dashboardTab.setPadding(dp(4), dp(6), dp(4), dp(6));
         controlsTab.setPadding(dp(4), dp(6), dp(4), dp(6));
         dashboardTab.setOnClickListener(v -> selectPage(false));
@@ -116,7 +123,11 @@ public final class BatteryView {
         shell.addView(top, block());
 
         LinearLayout dashboard = column();
-        addHero(dashboard);
+        themeHome = new ThemeHome(activity, theme, readings, true,
+                "充电控制", this::openChargeControls, "查看趋势", actions::history);
+        dashboard.addView(themeHome, block());
+        gap(dashboard, 12);
+        addChargingRange(dashboard);
         gap(dashboard, 12);
         addVitals(dashboard);
         gap(dashboard, 12);
@@ -125,6 +136,10 @@ public final class BatteryView {
         addFooter(dashboard);
         dashboardPage = page(dashboard, shortWindow);
         LinearLayout controls = column();
+        Button themePicker = actionButton("主题包", washed, accent);
+        themePicker.setContentDescription("主题包，当前" + theme.design.label);
+        themePicker.setOnClickListener(v -> ThemePack.choose(activity));
+        controls.addView(themePicker, block());
         addControls(controls);
         Button profiles = actionButton("电量与温控方案", washed, accent);
         profiles.setOnClickListener(v -> actions.profiles());
@@ -139,6 +154,11 @@ public final class BatteryView {
         guide.setOnClickListener(v -> actions.guide());
         gap(controls, 8);
         controls.addView(guide, block());
+        Button widgets = actionButton("添加桌面小组件", bg, accent);
+        widgets.setOnClickListener(v -> io.local.rootward.shizuku.BatteryWidget.choose(activity,
+                new String[] {"ACC 充电控制", "电池端功率"}, io.local.rootward.shizuku.AccWidget.class,
+                io.local.rootward.shizuku.AccPowerWidget.class));
+        controls.addView(widgets, block());
         Button module = actionButton("内置 ACC 模块", bg, accent);
         module.setOnClickListener(v -> actions.bundledAcc());
         controls.addView(module, block());
@@ -159,6 +179,12 @@ public final class BatteryView {
         render("—", "正在读取", "—", "—", "—", "—", "正在读取", "—", "—", false, true);
     }
 
+    boolean hasCurrentTheme() { return theme.design == ThemePack.selected(activity); }
+
+    void updateThemeHome(int level, float temperature, String status, String diagnostic, String event) {
+        themeHome.update(level < 0 ? Double.NaN : level, temperature, status, diagnostic, event);
+    }
+
     private View page(LinearLayout content, boolean shortWindow) {
         content.setPadding(dp(18), dp(2), dp(18), dp(20));
         if (shortWindow) return content;
@@ -171,10 +197,17 @@ public final class BatteryView {
     }
 
     private void selectPage(boolean controls) {
+        if (controlsPage.getVisibility() == (controls ? View.VISIBLE : View.GONE)
+                && dashboardPage.getVisibility() == (controls ? View.GONE : View.VISIBLE)) return;
         controlsPage.setVisibility(controls ? View.VISIBLE : View.GONE);
         dashboardPage.setVisibility(controls ? View.GONE : View.VISIBLE);
-        styleTab(controlsTab, controls);
-        styleTab(dashboardTab, !controls);
+        controlsTab.setSelected(controls);
+        dashboardTab.setSelected(!controls);
+        if (root != null && root.isLaidOut()) UiMotion.enter(controls ? controlsPage : dashboardPage, controls ? 1 : -1);
+    }
+
+    View themeTransitionView() {
+        return controlsPage.getVisibility() == View.VISIBLE ? controlsPage : themeHome;
     }
 
     private ScrollView activeScroll() {
@@ -206,56 +239,50 @@ public final class BatteryView {
         scroll.post(() -> scroll.scrollTo(0, state.getInt("scrollY")));
     }
 
-    private void openChargeControls() {
+    void openChargeControls() {
         selectPage(true);
         ScrollView active = activeScroll();
         active.post(() -> active.scrollTo(0, 0));
     }
 
-    private void styleTab(Button button, boolean selected) {
-        button.setSelected(selected);
-        button.setTextColor(selected ? accent : quiet);
+    private void configureTab(Button button) {
+        int[] selected = {android.R.attr.state_selected};
+        int[] other = {};
+        button.setTextColor(new ColorStateList(new int[][]{selected, other}, new int[]{accent, quiet}));
+        StateListDrawable fills = new StateListDrawable();
+        fills.addState(selected, shape(surface, 11, 0));
+        fills.addState(other, shape(washed, 11, 0));
         button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x22888888),
-                shape(selected ? surface : washed, 11, 0), null));
+                fills, null));
     }
 
-    private void addHero(LinearLayout body) {
+    private void addChargingRange(LinearLayout body) {
         LinearLayout hero = column();
         hero.setPadding(dp(20), dp(18), dp(20), dp(18));
-        hero.setBackground(shape(HERO, 20, 0));
+        hero.setBackground(shape(washed, theme.radius, 0));
         LinearLayout state = adaptiveRow(175);
         state.setGravity(Gravity.CENTER_VERTICAL);
-        state.addView(label("当前电量", 14, PALE, true), weight());
-        charge = label("—", 13, Color.WHITE, true);
-        charge.setBackground(shape(0xff2b5548, 12, 0));
+        state.addView(heading("充电区间", 18), weight());
+        charge = label("—", 13, ink, true);
+        charge.setBackground(shape(surface, 12, 0));
         charge.setPadding(dp(10), dp(5), dp(10), dp(5));
         state.addView(charge);
         hero.addView(state, block());
-        percentage = label("—", 48, Color.WHITE, true);
-        percentage.setIncludeFontPadding(false);
-        percentage.setLetterSpacing(-0.025f);
-        LinearLayout reading = adaptiveRow(240);
-        reading.setGravity(Gravity.CENTER_VERTICAL);
-        reading.addView(percentage, weight());
-        limitEntry = actionButton("上限  ›", 0xff285345, MINT);
-        limitEntry.setVisibility(View.GONE);
-        limitEntry.setOnClickListener(v -> openChargeControls());
-        reading.addView(limitEntry);
-        hero.addView(reading, block());
         gap(hero, 10);
         meter = new Meter();
         hero.addView(meter, new LinearLayout.LayoutParams(MATCH, dp(23)));
-        markLegend = label("", 12, PALE, false);
+        markLegend = label("", 12, quiet, false);
         markLegend.setVisibility(View.GONE);
         hero.addView(markLegend, block());
         gap(hero, 6);
         LinearLayout foot = adaptiveRow(190);
         foot.setGravity(Gravity.CENTER_VERTICAL);
-        supply = label("—", 13, PALE, false);
+        supply = label("—", 13, quiet, false);
         foot.addView(supply, weight());
-        Button history = actionButton("查看趋势", 0xff285345, MINT);
-        history.setOnClickListener(v -> actions.history());
-        foot.addView(history);
+        limitEntry = actionButton("上限  ›", surface, accent);
+        limitEntry.setVisibility(View.GONE);
+        limitEntry.setOnClickListener(v -> openChargeControls());
+        foot.addView(limitEntry);
         hero.addView(foot, block());
         body.addView(hero, block());
     }
@@ -305,10 +332,10 @@ public final class BatteryView {
     }
 
     public void setElectrical(String voltage, String batteryPower, String flow, String policy) {
-        voltageValue.setText(display(voltage));
-        powerValue.setText(display(batteryPower));
-        flowText.setText(display(flow));
-        policyText.setText(display(policy));
+        setTextIfChanged(voltageValue, display(voltage));
+        setTextIfChanged(powerValue, display(batteryPower));
+        setTextIfChanged(flowText, display(flow));
+        setTextIfChanged(policyText, display(policy));
     }
 
     private TextView metric(LinearLayout metrics, String name) {
@@ -346,6 +373,7 @@ public final class BatteryView {
         settingsButton.setVisibility(View.GONE);
         settingsButton.setOnClickListener(v -> {
             settingsExpanded = !settingsExpanded;
+            UiMotion.resize(configured);
             configured.setMaxLines(settingsExpanded ? Integer.MAX_VALUE : 2);
             settingsButton.setText(settingsExpanded ? "收起完整设置" : "查看完整设置");
         });
@@ -372,7 +400,7 @@ public final class BatteryView {
         panel.addView(cableHoldReload, block());
         gap(panel, 10);
         manualResumeSwitch = new Switch(activity);
-        manualResumeSwitch.setText("本次继续充电");
+        setTextIfChanged(manualResumeSwitch, "本次继续充电");
         manualResumeSwitch.setTextSize(17);
         manualResumeSwitch.setTextColor(ink);
         manualResumeSwitch.setMinHeight(dp(48));
@@ -524,7 +552,7 @@ public final class BatteryView {
                 low = lower;
                 high = upper;
             } else {
-                thermalState.setText(prefix);
+                setTextIfChanged(thermalState, prefix);
                 return;
             }
             try {
@@ -532,9 +560,9 @@ public final class BatteryView {
                 String position = t >= high ? "已达暂停阈值"
                         : t <= low ? "已降至恢复阈值以内" : "位于两阈值之间";
                 String context = hasChanges() ? "按预览设置" : "按当前设置";
-                thermalState.setText(prefix + "  ·  " + context + "，" + position);
+                setTextIfChanged(thermalState, prefix + "  ·  " + context + "，" + position);
             } catch (NumberFormatException ignored) {
-                thermalState.setText(prefix);
+                setTextIfChanged(thermalState, prefix);
             }
         }
 
@@ -552,10 +580,10 @@ public final class BatteryView {
             boolean active = editing && validDraft() && hasChanges();
             boolean showDraft = writable || (working && savedLower != null);
             String lowDisplay = thermal ? lower + unit : (upper - lower) + " 个百分点";
-            lowValue.setText(showDraft ? lowDisplay : "—");
+            setTextIfChanged(lowValue, showDraft ? lowDisplay : "—");
             if (thermal) updateThermalState(showDraft);
-            else summary.setText(showDraft ? "恢复电量设为 " + lower + "%。" : "恢复电量待 ACC 回读。");
-            highValue.setText(showDraft ? upper + unit : "—");
+            else setTextIfChanged(summary, showDraft ? "恢复电量设为 " + lower + "%。" : "恢复电量待 ACC 回读。");
+            setTextIfChanged(highValue, showDraft ? upper + unit : "—");
             boolean slidersVisible = showDraft && fitsSliders();
             lowBar.setVisibility(slidersVisible ? View.VISIBLE : View.INVISIBLE);
             highBar.setVisibility(slidersVisible ? View.VISIBLE : View.INVISIBLE);
@@ -571,7 +599,7 @@ public final class BatteryView {
             else if (!fitsSliders()) title = "超出可编辑范围";
             else if (!validDraft()) title = "下限须小于上限";
             else if (!hasChanges()) title = "已应用";
-            commit.setText(title);
+            setTextIfChanged(commit, title);
         }
     }
 
@@ -588,7 +616,7 @@ public final class BatteryView {
         diagnostics.setVisibility(View.GONE);
         diagnosticsButton.setOnClickListener(v -> {
             boolean show = diagnostics.getVisibility() != View.VISIBLE;
-            diagnostics.setVisibility(show ? View.VISIBLE : View.GONE);
+            UiMotion.disclose(diagnostics, show);
             diagnosticsButton.setText(show ? "收起诊断" : "展开诊断");
         });
         footer.addView(guide, weight());
@@ -608,28 +636,28 @@ public final class BatteryView {
             level = -1;
         }
         boolean known = level >= 0 && level <= 100;
-        percentage.setText(known ? level + "%" : "—");
         meter.setLevel(known ? level : -1);
-        charge.setText(display(charging));
-        supply.setText("电源  ·  " + display(power));
+        setTextIfChanged(charge, display(charging));
+        setTextIfChanged(supply, "电源  ·  " + display(power));
         latestTemp = display(temperature);
-        temp.setText(latestTemp);
-        currentValue.setText(display(current));
-        condition.setText(display(health));
-        driver.setText(display(controller));
+        setTextIfChanged(temp, latestTemp);
+        setTextIfChanged(currentValue, display(current));
+        setTextIfChanged(condition, display(health));
+        setTextIfChanged(driver, display(controller));
         String config = display(settings);
-        configured.setText(config);
+        setTextIfChanged(configured, config);
         boolean longConfig = config.length() > 38 || config.split("\\n", -1).length > 2;
         settingsButton.setVisibility(longConfig ? View.VISIBLE : View.GONE);
-        configured.setMaxLines(longConfig && !settingsExpanded ? 2 : Integer.MAX_VALUE);
-        diagnostics.setText(display(details));
+        int lines = longConfig && !settingsExpanded ? 2 : Integer.MAX_VALUE;
+        if (configured.getMaxLines() != lines) configured.setMaxLines(lines);
+        setTextIfChanged(diagnostics, display(details));
         writable = canApply;
         working = busy;
         boolean markersAvailable = canApply && deviceLower >= 0 && deviceLower < deviceUpper && deviceUpper <= 100;
         if (markersAvailable) {
             meter.setMarks(deviceLower, deviceUpper);
-            markLegend.setText("虚线  " + deviceLower + "% 恢复    ·    实线  " + deviceUpper + "% 停充");
-            limitEntry.setText("上限 " + deviceUpper + "%  ›");
+            setTextIfChanged(markLegend, "虚线  " + deviceLower + "% 恢复    ·    实线  " + deviceUpper + "% 停充");
+            setTextIfChanged(limitEntry, "上限 " + deviceUpper + "%  ›");
             limitEntry.setContentDescription("停充上限 " + deviceUpper + "%，打开充电控制");
         } else {
             meter.setMarks(-1, -1);
@@ -672,8 +700,8 @@ public final class BatteryView {
         }
         if (enabled != null && temperatureOverridesCapacity)
             text += " 当前恢复温度带 r，允许越过电量下限，与此策略冲突。";
-        cableHoldState.setText(text);
-        cableHoldButton.setText(on ? "关闭跨插拔保持停充" : "开启跨插拔保持停充");
+        setTextIfChanged(cableHoldState, text);
+        setTextIfChanged(cableHoldButton, on ? "关闭跨插拔保持停充" : "开启跨插拔保持停充");
         boolean canEnable = writable && !working && !temperatureOverridesCapacity;
         boolean available = !working && enabled != null && (on || canEnable);
         cableHoldButton.setEnabled(available);
@@ -685,7 +713,7 @@ public final class BatteryView {
         boolean planned = !window.isEmpty();
         schedule.setText(planned ? "取消本轮预约" : "预约单次补电");
         schedule.setEnabled(!working && (planned || (canEnable && on && loaded && holding && inBand)));
-        scheduleHint.setText(planned ? "已预约 " + window + "。到原上限或窗口结束恢复巡航。"
+        setTextIfChanged(scheduleHint, planned ? "已预约 " + window + "。到原上限或窗口结束恢复巡航。"
                 : "等待回落时可选一个开始时间，届时温控允许才提前补电，窗口为 1 小时。");
         manualResumeSwitch.setEnabled(!working && (manualResume || (canEnable && on && loaded && holding && inBand)));
         String hint;
@@ -708,7 +736,7 @@ public final class BatteryView {
             manualResumeSwitch.setEnabled(false);
             manualResumeHint.setText("结束本次出行目标后，可使用普通的提前补电。");
             schedule.setEnabled(false);
-            scheduleHint.setText("结束本次出行目标后，可预约按常规上限补电。");
+            setTextIfChanged(scheduleHint, "结束本次出行目标后，可预约按常规上限补电。");
         }
     }
 
@@ -716,11 +744,34 @@ public final class BatteryView {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF rect = new RectF();
         private int level = -1, lower = -1, upper = -1;
+        private float drawnLevel = -1;
+        private final ValueAnimator fillAnimator = new ValueAnimator();
         Meter() {
             super(activity);
             setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            fillAnimator.setDuration(180);
+            fillAnimator.addUpdateListener(animation -> {
+                drawnLevel = (float) animation.getAnimatedValue();
+                invalidate();
+            });
         }
-        void setLevel(int value) { level = value; invalidate(); }
+        void setLevel(int value) {
+            if (value == level) return;
+            fillAnimator.cancel();
+            level = value;
+            if (drawnLevel >= 0 && value >= 0 && isLaidOut() && UiMotion.enabled(this)) {
+                fillAnimator.setFloatValues(drawnLevel, value);
+                fillAnimator.start();
+            } else {
+                drawnLevel = value;
+                invalidate();
+            }
+        }
+        @Override protected void onDetachedFromWindow() {
+            fillAnimator.cancel();
+            drawnLevel = level;
+            super.onDetachedFromWindow();
+        }
         void setMarks(int lower, int upper) {
             if (this.lower == lower && this.upper == upper) return;
             this.lower = lower;
@@ -736,13 +787,13 @@ public final class BatteryView {
             for (int i = 0; i < segments; i++) {
                 float x = i * (unit + space);
                 rect.set(x, dp(5), x + unit, getHeight() - dp(5));
-                paint.setColor(0xff396052);
+                float fill = Math.min(1f, Math.max(0f, drawnLevel * segments / 100f - i));
+                paint.setColor(fill == 1f ? accent : line);
                 canvas.drawRoundRect(rect, dp(2), dp(2), paint);
-                float fill = Math.min(1f, Math.max(0f, level * segments / 100f - i));
-                if (fill > 0) {
+                if (fill > 0 && fill < 1f) {
                     canvas.save();
                     canvas.clipRect(x, 0, x + unit * fill, getHeight());
-                    paint.setColor(MINT);
+                    paint.setColor(accent);
                     canvas.drawRoundRect(rect, dp(2), dp(2), paint);
                     canvas.restore();
                 }
@@ -757,7 +808,7 @@ public final class BatteryView {
             int end = getHeight() - dp(1);
             for (int y = dp(1); y < end; y += dashed ? dp(8) : getHeight()) {
                 int bottom = dashed ? Math.min(y + dp(5), end) : end;
-                paint.setColor(HERO);
+                paint.setColor(washed);
                 paint.setStrokeWidth(dp(4));
                 canvas.drawLine(x, y, x, bottom, paint);
                 paint.setColor(dashed ? Color.WHITE : 0xffffcb78);
@@ -770,7 +821,7 @@ public final class BatteryView {
     private LinearLayout card(int padding) {
         LinearLayout card = column();
         card.setPadding(dp(padding), dp(padding), dp(padding), dp(padding));
-        card.setBackground(shape(surface, 18, line));
+        card.setBackground(shape(surface, theme.radius, line));
         return card;
     }
 
@@ -807,7 +858,7 @@ public final class BatteryView {
         view.setText(text);
         view.setTextSize(size);
         view.setTextColor(color);
-        if (medium) view.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        if (medium) view.setTypeface(theme.titleFace);
         return view;
     }
 

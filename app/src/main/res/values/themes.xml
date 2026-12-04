@@ -1,5 +1,6 @@
 <resources>
     <style name="AppThemeBase" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:alertDialogTheme">@style/MotionAlert</item>
         <item name="android:colorAccent">#255F44</item>
         <item name="android:windowBackground">#F3F5EF</item>
         <item name="android:statusBarColor">#F3F5EF</item>

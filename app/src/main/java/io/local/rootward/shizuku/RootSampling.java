@@ -118,6 +118,7 @@ public final class RootSampling extends Service {
               boolean allow = false;
               try {
                 AccBackend.State s = AccBackend.read();
+                AccWidget.storeReadback(this, s);
                 allow =
                     "运行中".equals(s.daemon)
                         && s.driverTempTenths != null
@@ -131,10 +132,13 @@ public final class RootSampling extends Service {
                         && (r.plug == 0 || r.status == 2 && "充电中".equals(s.driverStatus))
                         && !"frozen".equals(s.freezer);
               } catch (Exception ignored) {
+                AccWidget.storeReadback(this, null);
                 /* Unknown policy excludes accessory comparisons. */
               }
               archive.record(r, segment, allow);
             }
+            new AccWidget().refreshSample(this, r);
+            new AccPowerWidget().refreshSample(this, r);
           } finally {
             ui.post(
                 () -> {

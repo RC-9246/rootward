@@ -1,5 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.local.rootward.shizuku"
-    android:versionCode="9" android:versionName="1.8">
+    android:versionCode="15" android:versionName="1.8.4">
     <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="37"/>
     <queries>
         <package android:name="moe.shizuku.privileged.api"/>
@@ -32,8 +32,18 @@
             android:exported="true" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter>
         </service>
+        <receiver android:name=".PowerWidget" android:label="归根 · 电池端功率" android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+                <action android:name="io.github.rootleaf.ui.action.APPEARANCE_CHANGED"/>
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/care_widget"/>
+        </receiver>
         <receiver android:name=".CareWidget" android:label="归根 · 电池养护" android:exported="false">
-            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+                <action android:name="io.github.rootleaf.ui.action.APPEARANCE_CHANGED"/>
+            </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/care_widget"/>
         </receiver>
         <receiver android:name=".RestoreWatch" android:exported="false">

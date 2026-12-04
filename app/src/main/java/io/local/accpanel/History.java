@@ -29,6 +29,7 @@ public final class History {
     private static final long MINUTE = 60_000;
     private static final long WINDOW = 30 * MINUTE;
     private static final long MAX_GAP = 90_000;
+    final io.github.rootleaf.ui.ThemeHome.Readings homeReadings = new io.github.rootleaf.ui.ThemeHome.Readings();
     private final ArrayDeque<Sample> samples = new ArrayDeque<>();
     private WeakReference<Panel> openPanel = new WeakReference<>(null);
 
@@ -51,6 +52,7 @@ public final class History {
         else if (last != null && last.time / 1000 == timeMillis / 1000) samples.removeLast();
         prune(timeMillis);
         samples.addLast(new Sample(timeMillis, percent, celsius, currentMa));
+        homeReadings.add(timeMillis, percent >= 0 && percent <= 100 ? percent : Double.NaN, celsius);
         Panel panel = openPanel.get();
         if (panel != null) panel.post(panel::refresh);
     }
@@ -98,12 +100,13 @@ public final class History {
             setPadding(side, dp(context, 12), side, dp(context, 4));
             boolean dark = (context.getResources().getConfiguration().uiMode
                     & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
-            int text = dark ? 0xffedf5ed : 0xff192b23;
-            int subtle = dark ? 0xffb4c7bb : 0xff51645a;
-            int grid = dark ? 0xff39453d : 0xffdee7df;
+            io.github.rootleaf.ui.ThemePack theme = io.github.rootleaf.ui.ThemePack.load(context, true);
+            int text = theme.ink;
+            int subtle = theme.muted;
+            int grid = theme.rule;
             int[] accents = dark ? new int[] {0xffb7eac2, 0xffffbc85, 0xff9bd4eb}
                     : new int[] {0xff255f44, 0xff925017, 0xff236581};
-            setBackgroundColor(dark ? 0xff1e2723 : 0xffffffff);
+            setBackgroundColor(theme.surface);
             TextView note = new TextView(context);
             note.setText("最近 30 分钟的前台读数，采样中断处留空。");
             note.setTextSize(13);

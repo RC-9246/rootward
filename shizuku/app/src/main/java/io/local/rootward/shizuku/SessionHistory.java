@@ -84,12 +84,14 @@ final class SessionHistory {
     body.addView(button);
   }
   private void reset(boolean isDetail) {
+    boolean switched = detail != isDetail;
     detail = isDetail;
     if (dialog.getWindow().getAttributes().width != normalWidth)
       dialog.getWindow().setLayout(normalWidth, -2);
     body.removeAllViews();
     scroll.scrollTo(0, 0);
     dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setVisibility(isDetail ? View.VISIBLE : View.GONE);
+    if (switched) io.github.rootleaf.ui.UiMotion.enter(scroll, isDetail ? 1 : -1);
   }
   private void cancelRead() {
     request++;

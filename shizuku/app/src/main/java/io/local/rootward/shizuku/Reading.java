@@ -6,6 +6,7 @@ import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.os.BatteryManager;
 import android.os.Build;
+import io.local.rootward.analysis.BatteryProperties;
 import java.util.Locale;
 
 final class Reading {
@@ -28,10 +29,10 @@ final class Reading {
     BatteryManager m = (BatteryManager) c.getSystemService(Context.BATTERY_SERVICE);
     health = i.getIntExtra(BatteryManager.EXTRA_HEALTH, BatteryManager.BATTERY_HEALTH_UNKNOWN);
     cycles = Build.VERSION.SDK_INT >= 34 ? i.getIntExtra(BatteryManager.EXTRA_CYCLE_COUNT, -1) : -1;
-    chargeUah = m.getIntProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER);
-    int ua = m.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW);
+    chargeUah = BatteryProperties.read(m, BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER);
+    int ua = BatteryProperties.read(m, BatteryManager.BATTERY_PROPERTY_CURRENT_NOW);
     current = ua == Integer.MIN_VALUE ? null : ua;
-    fullMs = Build.VERSION.SDK_INT >= 28 ? m.computeChargeTimeRemaining() : -1;
+    fullMs = Build.VERSION.SDK_INT >= 28 && m != null ? m.computeChargeTimeRemaining() : -1;
   }
 
   static Reading now(Context c) {
@@ -53,6 +54,14 @@ final class Reading {
       default:
         return prefs.getBoolean(HEALTH_HOLD, false);
     }
+  }
+
+  String currentText() {
+    return current == null ? "—" : Math.round(current / 1000d) + " mA";
+  }
+
+  String power() {
+    return mv > 0 && current != null ? String.format(Locale.CHINA, "%.2f W", mv * current.doubleValue() / 1e9) : "—";
   }
 
   String temperature() {

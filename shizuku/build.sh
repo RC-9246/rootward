@@ -40,7 +40,7 @@ trap cleanup EXIT
 mkdir -p "$stage/gen" "$stage/classes" "$stage/dex"
 "$tools_dir/aapt2" compile --dir "$source_dir/res" -o "$stage/resources.zip"
 "$tools_dir/aapt2" link --manifest "$source_dir/AndroidManifest.xml" \
-    -I "$android_jar" --java "$stage/gen" -o "$stage/resources.apk" "$stage/resources.zip"
+    -I "$android_jar" -A "$source_dir/assets" --java "$stage/gen" -o "$stage/resources.apk" "$stage/resources.zip"
 
 dependencies="$build_dir/deps"
 mkdir -p "$dependencies"
@@ -106,6 +106,7 @@ mkdir -p "$stage/dex/assets/desugar-licenses"
 cp "$project_dir/desugar-licenses/"*.txt "$stage/dex/assets/desugar-licenses/"
 (
     cd "$stage/dex"
+    chmod 0644 classes*.dex assets/desugar-licenses/*.txt
     touch -t 200901010000.00 classes*.dex assets/desugar-licenses/*.txt
     zip -Xq "$stage/resources.apk" classes*.dex assets/desugar-licenses/*.txt
 )
@@ -142,5 +143,5 @@ fi
     --out "$stage/signed.apk" "$stage/aligned.apk"
 "$tools_dir/zipalign" -c 4 "$stage/signed.apk"
 "$tools_dir/apksigner" verify --verbose "$stage/signed.apk"
-mv -f "$stage/signed.apk" "$build_dir/Rootward-Shizuku-1.8.apk"
-echo "$build_dir/Rootward-Shizuku-1.8.apk"
+mv -f "$stage/signed.apk" "$build_dir/Rootward-Shizuku-1.8.4.apk"
+echo "$build_dir/Rootward-Shizuku-1.8.4.apk"

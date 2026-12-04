@@ -1,6 +1,9 @@
 package io.local.rootward.shizuku;
 
 import android.Manifest;
+import io.github.rootleaf.ui.ThemeHome;
+import static io.github.rootleaf.ui.ThemeHome.setTextIfChanged;
+import io.github.rootleaf.ui.ThemePack;
 import android.app.*;
 import android.content.*;
 import android.content.pm.PackageManager;
@@ -11,6 +14,7 @@ import android.os.*;
 import android.provider.Settings;
 import android.text.InputType;
 import android.view.View;
+import android.view.ViewTreeObserver;
 import android.widget.*;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -19,17 +23,44 @@ import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-public final class MainActivity extends Activity {
+public final class MainActivity extends Activity implements ThemePack.Host {
+  private ThemePack theme;
+  private ThemeHome themeHome;
+  private int headerWidthDp = -1;
+  private final java.util.Map<ThemePack, ThemeHome> headers = new java.util.HashMap<>();
+  private ScrollView pageScroll;
+  private ThemeHome.Readings homeReadings;
+  private String recentThemeEvent = "";
+  private boolean foreground, renderQueued;
+  private LinearLayout homeBody;
+  private LinearLayout[] sections;
+  private TextView appTitle;
+  private android.content.res.ColorStateList buttonFill, buttonText;
+  private double homeLevel = Double.NaN, homeTemperature = Double.NaN;
+  private String homeState = "", homeDetails = "";
+  private int historyRequest;
+  private final Runnable renderFrame = () -> {
+    renderQueued = false;
+    if (foreground) render();
+  };
+
+  private void queueRender() {
+    if (!foreground || renderQueued) return;
+    renderQueued = true;
+    pageScroll.postOnAnimation(renderFrame);
+  }
   private static final int EXPORT_SAMPLES = 9, EXPORT_CAPACITY = 10;
-  private static final int GREEN = 0xff135d49;
   private int ink, surface;
   private SharedPreferences prefs;
-  private TextView level, state, metrics, limits, summary, phase, shizStatus, hardwareStatus;
+  private TextView state, metrics, limits, summary, phase, shizStatus, hardwareStatus;
   private Button watch, reminderSettings, shizAction, pauseDriver, resumeDriver;
   private Switch manual, cruise;
   private Button appointment, weekly, departure;
   private TextView appointmentDetail;
-  private EditText[] thresholdDraft;
+  private AlertDialog thresholdDialog;
+  private ThemePack thresholdTheme;
+  private ScrollView thresholdForm;
+  private EditText[] thresholdFields;
   private Graph graph;
   private Archive archive;
   private long lastChartRefresh = -60000;
@@ -61,7 +92,7 @@ public final class MainActivity extends Activity {
     t.setTextSize(size);
     t.setTextColor(color);
     t.setPadding(0, px(4), 0, px(4));
-    if (bold) t.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+    if (bold) t.setTypeface(theme.titleFace);
     p.addView(t);
     return t;
   }
@@ -71,12 +102,12 @@ public final class MainActivity extends Activity {
     p.setPadding(px(16), px(12), px(16), px(12));
     GradientDrawable d = new GradientDrawable();
     d.setColor(color);
-    d.setCornerRadius(px(13));
+    d.setCornerRadius(px(theme.radius));
     p.setBackground(d);
     LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
     lp.bottomMargin = px(12);
     root.addView(p, lp);
-    TextView heading = text(p, title, 18, color == GREEN ? Color.WHITE : ink, true);
+    TextView heading = text(p, title, 18, ink, true);
     if (Build.VERSION.SDK_INT >= 28) heading.setAccessibilityHeading(true);
     return p;
   }
@@ -84,6 +115,8 @@ public final class MainActivity extends Activity {
   private Button btn(LinearLayout p, String s, View.OnClickListener l) {
     Button b = new Button(this);
     b.setAllCaps(false);
+    b.setBackgroundTintList(buttonFill);
+    b.setTextColor(buttonText);
     b.setSingleLine(false);
     b.setMaxLines(Integer.MAX_VALUE);
     b.setText(s);
@@ -97,12 +130,120 @@ public final class MainActivity extends Activity {
     super.onCreate(b);
     prefs = ObserverApp.prefs(this);
     archive = new Archive(this);
+    Object retained = getLastNonConfigurationInstance();
+    homeReadings = retained instanceof ThemeHome.Readings ? (ThemeHome.Readings) retained : new ThemeHome.Readings();
+    buildInterface();
+    shell =
+        new ShellLink(
+            this,
+            (detail, action, enabled) -> {
+              shizStatus.setText(detail);
+              shizAction.setText(action);
+              shizAction.setEnabled(enabled);
+              renderHardware();
+            });
+    shell.open();
+    render();
+    String[] restoredThresholds = b == null ? null : b.getStringArray("thresholdDraft");
+    if (restoredThresholds != null && restoredThresholds.length == 3) configure(restoredThresholds);
+    if (b == null) handleTile(getIntent());
+    if (b == null && "io.local.rootward.shizuku.OPEN_OUTLET".equals(getIntent().getAction()))
+      OutletDialog.show(this, this::refreshWatch);
+  }
+
+  @Override public Object onRetainNonConfigurationInstance() { return homeReadings; }
+
+  @Override public View onInterfaceThemeChanged() {
+    // The picker lives in the header. Keep keyboard focus away from reordered sections.
+    pageScroll.requestFocus();
+    readTheme();
+    pageScroll.setBackgroundColor(theme.page);
+    appTitle.setTextColor(ink);
+    appTitle.setTypeface(theme.titleFace);
+    for (LinearLayout section : sections) {
+      GradientDrawable background = (GradientDrawable) section.getBackground();
+      background.setColor(surface);
+      background.setCornerRadius(px(theme.radius));
+      for (int i = 0; i < section.getChildCount(); i++) {
+        View child = section.getChildAt(i);
+        if (child instanceof Switch) continue; // Switches use the platform color state list.
+        if (child instanceof Button) {
+          ((Button) child).setTextColor(buttonText);
+          child.setBackgroundTintList(buttonFill);
+        } else if (child instanceof TextView) {
+          TextView label = (TextView) child;
+          label.setTextColor(ink);
+          if (label.getTypeface() != null && label.getTypeface().isBold()) label.setTypeface(theme.titleFace);
+        }
+      }
+    }
+    LinearLayout.LayoutParams layout = (LinearLayout.LayoutParams) themeHome.getLayoutParams();
+    int at = homeBody.indexOfChild(themeHome);
+    homeBody.removeView(themeHome);
+    themeHome = makeHome();
+    homeBody.addView(themeHome, at, layout);
+    orderSections();
+    if (!pageScroll.isInTouchMode()) themeHome.requestFocus(View.FOCUS_FORWARD);
+    // ScrollView can jump to a newly focused off-screen control during its next layout.
+    ThemeHome selectedHeader = themeHome;
+    pageScroll.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
+      @Override public boolean onPreDraw() {
+        pageScroll.getViewTreeObserver().removeOnPreDrawListener(this);
+        if (themeHome == selectedHeader) pageScroll.scrollTo(0, 0);
+        return true;
+      }
+    });
+    themeHome.update(homeLevel, homeTemperature, homeState, homeDetails, recentThemeEvent);
+    graph.invalidate();
+    if (theme.design == ThemePack.Design.JOURNAL) {
+      ThemeHome page = themeHome;
+      files.execute(() -> {
+        String event = archive.latestThemeEvent();
+        runOnUiThread(() -> {
+          if (isFinishing() || isDestroyed() || page != themeHome) return;
+          recentThemeEvent = event;
+          page.showJournalEvent(event);
+        });
+      });
+    }
+    // Let the changing title row settle while the data cards remain stationary.
+    return themeHome.getChildAt(0);
+  }
+
+  private ThemeHome makeHome() {
+    int width = getResources().getConfiguration().screenWidthDp;
+    if (width != headerWidthDp) {
+      headers.clear();
+      headerWidthDp = width;
+    }
+    ThemeHome page = headers.get(theme);
+    if (page == null) {
+      page = new ThemeHome(this, theme, homeReadings, true, "电量与温度阈值", () -> configure(null),
+          "养护记录", () -> CareEvents.show(this, Long.MAX_VALUE));
+      headers.put(theme, page);
+    }
+    return page;
+  }
+
+  private void readTheme() {
+    theme = ThemePack.load(this, true);
+    ink = theme.ink;
+    surface = theme.surface;
+    buttonFill = android.content.res.ColorStateList.valueOf(theme.soft);
+    buttonText = new android.content.res.ColorStateList(new int[][]{
+        new int[]{-android.R.attr.state_enabled}, new int[]{}}, new int[]{theme.muted, theme.accent});
+  }
+
+  private void buildInterface() {
     ScrollView scroll = new ScrollView(this);
-    ink = getColor(R.color.body_ink);
-    surface = getColor(R.color.surface);
+    pageScroll = scroll;
+    scroll.setFocusableInTouchMode(true);
+    scroll.setDescendantFocusability(ScrollView.FOCUS_BEFORE_DESCENDANTS);
+    readTheme();
     scroll.setId(R.id.observer_scroll);
-    scroll.setBackgroundColor(getColor(R.color.page));
+    scroll.setBackgroundColor(theme.page);
     LinearLayout root = box();
+    homeBody = root;
     root.setPadding(px(16), px(12), px(16), px(8));
     scroll.addOnLayoutChangeListener((v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
       int width = right - left - scroll.getPaddingLeft() - scroll.getPaddingRight();
@@ -112,11 +253,14 @@ public final class MainActivity extends Activity {
     scroll.addView(root);
     setContentView(scroll);
     DisplayLayout.protectContent(this, scroll);
-    text(root, "归根 · Shizuku", 27, ink, true);
-    LinearLayout hero = card(root, "电池概览", GREEN);
-    level = text(hero, "—", 39, Color.WHITE, true);
-    state = text(hero, "", 17, Color.WHITE, false);
-    metrics = text(hero, "", 15, Color.WHITE, false);
+    appTitle = text(root, "归根 · Shizuku", 27, ink, true);
+    themeHome = makeHome();
+    LinearLayout.LayoutParams homeLayout = new LinearLayout.LayoutParams(-1, -2);
+    homeLayout.bottomMargin = px(12);
+    root.addView(themeHome, homeLayout);
+    LinearLayout hero = card(root, "供电详情", surface);
+    state = text(hero, "", 17, ink, false);
+    metrics = text(hero, "", 15, ink, false);
     btn(hero, "供电与散热诊断", v -> PowerCareDialog.open(this));
     LinearLayout control = card(root, "充电区间", surface);
     limits = text(control, "", 16, ink, true);
@@ -187,6 +331,8 @@ public final class MainActivity extends Activity {
         });
     LinearLayout history = card(root, "本机记录", surface);
     summary = text(history, "", 15, ink, false);
+    btn(history, "添加桌面小组件", v -> BatteryWidget.choose(this,
+        new String[] {"电池养护", "电池端功率"}, CareWidget.class, PowerWidget.class));
     btn(history, "查看养护历史与接电记录", v -> historyReport());
     btn(history, "查看单段电池曲线", v -> SessionHistory.open(this));
     btn(history, "查看策略与执行记录", v -> CareEvents.show(this, Long.MAX_VALUE));
@@ -200,22 +346,24 @@ public final class MainActivity extends Activity {
     btn(history, "导出容量与换电记录 CSV", v -> chooseExport(EXPORT_CAPACITY, "Rootward-capacity.csv"));
     btn(history, "连接本机自动化应用", v -> automationSettings());
     btn(history, "充电插座 · Home Assistant / Shelly", v -> OutletDialog.show(this, this::refreshWatch));
-    shell =
-        new ShellLink(
-            this,
-            (detail, action, enabled) -> {
-              shizStatus.setText(detail);
-              shizAction.setText(action);
-              shizAction.setEnabled(enabled);
-              renderHardware();
-            });
-    shell.open();
-    render();
-    String[] restoredThresholds = b == null ? null : b.getStringArray("thresholdDraft");
-    if (restoredThresholds != null && restoredThresholds.length == 3) configure(restoredThresholds);
-    if (b == null) handleTile(getIntent());
-    if (b == null && "io.local.rootward.shizuku.OPEN_OUTLET".equals(getIntent().getAction()))
-      OutletDialog.show(this, this::refreshWatch);
+    sections = new LinearLayout[]{hero, control, hw, sh, history};
+    orderSections();
+  }
+
+  private void orderSections() {
+    LinearLayout first = sections[0];
+    switch (theme.design) {
+      case SETTINGS: first = sections[1]; break;
+      case JOURNAL: case STOCKS: first = sections[4]; break;
+      case INSTRUMENT: first = sections[3]; break;
+      default: break;
+    }
+    if (homeBody.getChildAt(homeBody.indexOfChild(themeHome) + 1) == first) return;
+    // Reorder attached sections without detaching their controls or invalidating every display list.
+    homeBody.bringChildToFront(first);
+    for (LinearLayout section : sections) {
+      if (section != first) homeBody.bringChildToFront(section);
+    }
   }
 
   @Override
@@ -226,6 +374,16 @@ public final class MainActivity extends Activity {
   }
 
   private void handleTile(Intent intent) {
+    if (CareWidget.OPEN.equals(intent.getAction())) {
+      intent.setAction(null);
+      pageScroll.scrollTo(0, 0);
+      return;
+    }
+    if (BatteryWidget.ANALYSIS.equals(intent.getAction())) {
+      intent.setAction(null);
+      AnalysisTools.show(this, shell::nightUsage);
+      return;
+    }
     if (!CareTile.OPEN.equals(intent.getAction())) return;
     if (prefs.getBoolean("watch", false)) departure.performClick();
     else msg("开始记录后可设置补电计划");
@@ -234,6 +392,8 @@ public final class MainActivity extends Activity {
   @Override
   protected void onResume() {
     super.onResume();
+    foreground = true;
+    if (theme.design != ThemePack.selected(this)) onInterfaceThemeChanged();
     if (prefs.getBoolean("watch", false) && !WatchService.running) startWatch();
     IntentFilter changes = new IntentFilter(Intent.ACTION_BATTERY_CHANGED);
     changes.addAction(WatchService.UPDATE);
@@ -248,15 +408,18 @@ public final class MainActivity extends Activity {
   @Override
   protected void onSaveInstanceState(Bundle state) {
     super.onSaveInstanceState(state);
-    if (thresholdDraft != null) {
-      String[] values = new String[thresholdDraft.length];
-      for (int i = 0; i < values.length; i++) values[i] = thresholdDraft[i].getText().toString();
+    if (thresholdDialog != null && thresholdDialog.isShowing()) {
+      String[] values = new String[thresholdFields.length];
+      for (int i = 0; i < values.length; i++) values[i] = thresholdFields[i].getText().toString();
       state.putStringArray("thresholdDraft", values);
     }
   }
 
   @Override
   protected void onPause() {
+    foreground = false;
+    pageScroll.removeCallbacks(renderFrame);
+    renderQueued = false;
     prefs.unregisterOnSharedPreferenceChangeListener(driverUpdates);
     unregisterReceiver(batteryChanged);
     h.removeCallbacks(refresh);
@@ -265,6 +428,7 @@ public final class MainActivity extends Activity {
 
   @Override
   protected void onDestroy() {
+    if (thresholdDialog != null && thresholdDialog.isShowing()) thresholdDialog.dismiss();
     shell.close();
     files.execute(archive::close);
     files.shutdown();
@@ -278,14 +442,14 @@ public final class MainActivity extends Activity {
             || "cruiseUncertain".equals(key)
             || "cruise".equals(key)
             || "watch".equals(key)
-            || BoostPlan.START.equals(key) || "phase".equals(key)) render();
+            || BoostPlan.START.equals(key) || "phase".equals(key)) queueRender();
       };
 
   private final BroadcastReceiver batteryChanged =
       new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
-          render();
+          queueRender();
         }
       };
 
@@ -293,20 +457,15 @@ public final class MainActivity extends Activity {
     Reading r = Reading.now(this);
     int lo = prefs.getInt("low", 50), hi = prefs.getInt("high", 75), hot = prefs.getInt("heat", 40);
     if (r != null) {
-      level.setText(r.level < 0 ? "—" : r.level + "%");
-      state.setText(r.source() + " · " + r.state() + " · " + r.temperature());
-      String power =
-          r.mv > 0 && r.current != null
-              ? String.format(Locale.CHINA, "%.2f W", r.mv * r.current.doubleValue() / 1e9)
-              : "—";
+      setTextIfChanged(state, r.source() + " · " + r.state() + " · " + r.temperature());
       String remaining = r.chargeUah > 0 ? Math.round(r.chargeUah / 1000d) + " mAh" : "—";
-      metrics.setText(
+      setTextIfChanged(metrics,
           "电池端  "
               + (r.mv > 0 ? r.mv + " mV" : "—")
               + "  ·  "
-              + (r.current != null ? Math.round(r.current / 1000d) + " mA" : "—")
+              + r.currentText()
               + "  ·  "
-              + power
+              + r.power()
               + "\n预计至满充  "
               + (r.fullMs > 0
                   ? "约 " + Math.max(1, Math.round(r.fullMs / 60000d)) + " 分钟"
@@ -317,14 +476,13 @@ public final class MainActivity extends Activity {
               + r.healthLabel()
               + (r.cycles >= 0 ? "  ·  循环 " + r.cycles + " 次" : ""));
     } else {
-      level.setText("—");
-      state.setText("等待系统电池读数");
-      metrics.setText("");
+      setTextIfChanged(state, "等待系统电池读数");
+      setTextIfChanged(metrics, "");
     }
     boolean on = prefs.getBoolean("watch", false);
     int p = prefs.getInt("phase", 0);
-    watch.setText(on ? "停止记录与提醒" : "开始记录与提醒");
-    limits.setText(lo + "% 恢复提醒  ·  " + hi + "% 上限提醒  ·  " + hot + "°C 高温提醒");
+    setTextIfChanged(watch, on ? "停止记录与提醒" : "开始记录与提醒");
+    setTextIfChanged(limits, lo + "% 恢复提醒  ·  " + hi + "% 上限提醒  ·  " + hot + "°C 高温提醒");
     NotificationManager notifications = getSystemService(NotificationManager.class);
     boolean appNotifications = notifications.areNotificationsEnabled();
     NotificationChannel channel = Build.VERSION.SDK_INT >= 26
@@ -335,7 +493,7 @@ public final class MainActivity extends Activity {
     boolean hardware = prefs.getBoolean("cruise", false);
     boolean outlet = SmartOutlet.prefs(this).getBoolean("active", false);
     boolean sharing = !prefs.getString(AutomationSignal.RECIPIENT, "").isEmpty();
-    manual.setText(hardware || outlet ? "手动继续充电一次"
+    setTextIfChanged(manual, hardware || outlet ? "手动继续充电一次"
         : sharing ? "手动放行本轮充电建议" : "再次提醒我到达上限");
     String controlHint;
     if (hardware) controlHint = "硬件状态见下方巡航读数，提前补电仍受温控约束。";
@@ -346,7 +504,7 @@ public final class MainActivity extends Activity {
     String waiting = planStage == BoostWindow.Stage.OPEN
         ? "预约窗口内按目标 " + BoostPlan.target(prefs) + "% 和温控处理。"
         : "已到上限，记录回落至 " + lo + "%。";
-    phase.setText(
+    setTextIfChanged(phase,
         (on
                 ? (p == ChargePhase.WAIT
                     ? waiting
@@ -367,25 +525,39 @@ public final class MainActivity extends Activity {
             && r.level < hi
             && (p == ChargePhase.WAIT || p == ChargePhase.MANUAL));
     long at = BoostPlan.start(prefs);
-    weekly.setText(WeeklyPlan.days(prefs) == 0 ? "每周补电计划" : "每周补电 · " + WeeklyPlan.describe(prefs));
+    setTextIfChanged(weekly, WeeklyPlan.days(prefs) == 0 ? "每周补电计划" : "每周补电 · " + WeeklyPlan.describe(prefs));
     weekly.setEnabled(on);
     departure.setEnabled(on);
-    appointment.setText(at == 0 ? "预约单次补电" : "取消本轮预约");
+    setTextIfChanged(appointment, at == 0 ? "预约单次补电" : "取消本轮预约");
     appointment.setEnabled(at != 0 || BoostSetup.eligible(prefs, r));
-    appointmentDetail.setText(at == 0 ? "等待下限时可预约今天或明天提前补电，仍遵守原上限与温控。"
+    setTextIfChanged(appointmentDetail, at == 0 ? "等待下限时可预约今天或明天提前补电，仍遵守原上限与温控。"
         : "预约窗口　" + BoostPlan.window(prefs) + "，目标 " + BoostPlan.target(prefs) + "%。手动提前一轮会替换预约。");
     renderHardware();
+    double pct = r == null || r.level < 0 ? Double.NaN : r.level;
+    double temperature = r == null || r.temp == Integer.MIN_VALUE ? Double.NaN : r.temp / 10d;
+    if (foreground) homeReadings.add(System.currentTimeMillis(), pct, temperature);
+    String controller = !on ? "记录与提醒已停止" : hardware ? "已启用硬件巡航"
+        : outlet ? "已启用插座联动" : sharing ? "对外报告充电建议" : "仅提醒，到 " + hi + "% 提醒拔线";
+    homeLevel = pct;
+    homeTemperature = temperature;
+    homeState = controller;
+    homeDetails = state.getText() + "\n" + limits.getText();
+    themeHome.update(pct, temperature, homeState, homeDetails, recentThemeEvent);
     long now = SystemClock.elapsedRealtime();
     if (now - lastChartRefresh >= 60000 || hi != chartUpper || hot != chartHeat) {
       chartUpper = hi;
       chartHeat = hot;
       lastChartRefresh = now;
+      int request = ++historyRequest;
       files.execute(() -> {
+        String lastEvent = archive.latestThemeEvent();
         UsageWindow report = archive.window(1, hi, hot);
         ArrayList<PointF> points = archive.recentLevels();
         runOnUiThread(() -> {
-          if (isDestroyed() || isFinishing() || chartUpper != hi || chartHeat != hot) return;
-          summary.setText("近 24 小时已记录 " + UsageWindow.duration(report.covered)
+          if (isDestroyed() || isFinishing() || request != historyRequest) return;
+          recentThemeEvent = lastEvent;
+          themeHome.showJournalEvent(lastEvent);
+          setTextIfChanged(summary, "近 24 小时已记录 " + UsageWindow.duration(report.covered)
               + "，高电量与高温重叠 " + UsageWindow.duration(report.overlap));
           graph.show(points);
         });
@@ -432,7 +604,7 @@ public final class MainActivity extends Activity {
       if (prefs.getBoolean("cruiseOwned", false) || prefs.getBoolean("cruiseUncertain", false))
         detail += " 上次巡航可能留有停充设置，请刷新驱动，必要时点「恢复系统自动充电」。";
     }
-    hardwareStatus.setText(detail);
+    setTextIfChanged(hardwareStatus, detail);
   }
 
   private void toggleCruise() {
@@ -672,36 +844,39 @@ public final class MainActivity extends Activity {
   }
 
   private void configure(String[] values) {
-    LinearLayout panel = box();
-    panel.setPadding(px(20), 0, px(20), 0);
-    EditText l = input(panel, "恢复提醒电量（%）", prefs.getInt("low", 50)),
-        u = input(panel, "上限提醒电量（%）", prefs.getInt("high", 75)),
-        t = input(panel, "高温提醒（°C）", prefs.getInt("heat", 40));
-    thresholdDraft = new EditText[] {l, u, t};
-    if (values != null) {
-      for (int i = 0; i < thresholdDraft.length; i++) thresholdDraft[i].setText(values[i]);
+    if (thresholdDialog != null && thresholdDialog.isShowing()) return;
+    if (thresholdDialog == null || thresholdTheme != theme) {
+      LinearLayout panel = box();
+      panel.setPadding(px(20), 0, px(20), 0);
+      thresholdFields = new EditText[] { input(panel, "恢复提醒电量（%）", prefs.getInt("low", 50)),
+          input(panel, "上限提醒电量（%）", prefs.getInt("high", 75)),
+          input(panel, "高温提醒（°C）", prefs.getInt("heat", 40)) };
+      thresholdForm = DisplayLayout.scrollForm(panel);
+      thresholdDialog = new AlertDialog.Builder(this)
+          .setTitle("电量与温度阈值").setView(thresholdForm)
+          .setPositiveButton("保存", null).setNegativeButton("取消", null).create();
+      thresholdTheme = theme;
     }
-    AlertDialog d =
-        new AlertDialog.Builder(this)
-            .setTitle("电量与温度阈值")
-            .setView(DisplayLayout.scrollForm(panel))
-            .setPositiveButton("保存", null)
-            .setNegativeButton("取消", null)
-            .create();
-    d.setOnDismissListener(dialog -> thresholdDraft = null);
-    d.show();
-    d.getButton(-1)
-        .setOnClickListener(
-            v -> {
-              int lo = thresholdValue(l, 0, 99);
-              if (lo < 0) return;
-              int hi = thresholdValue(u, lo + 1, 100);
-              if (hi < 0) return;
-              int hot = thresholdValue(t, 20, 65);
-              if (hot < 0) return;
-              d.dismiss();
-              applyLimits(lo, hi, hot);
-            });
+    if (values == null) values = new String[] {String.valueOf(prefs.getInt("low", 50)),
+        String.valueOf(prefs.getInt("high", 75)), String.valueOf(prefs.getInt("heat", 40))};
+    for (int i = 0; i < thresholdFields.length; i++) {
+      EditText field = thresholdFields[i];
+      if (field.getError() != null) field.setError(null);
+      if (!values[i].contentEquals(field.getText())) field.setText(values[i]);
+    }
+    thresholdFields[0].requestFocus();
+    thresholdForm.scrollTo(0, 0);
+    thresholdDialog.show();
+    thresholdDialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+      int lo = thresholdValue(thresholdFields[0], 0, 99);
+      if (lo < 0) return;
+      int hi = thresholdValue(thresholdFields[1], lo + 1, 100);
+      if (hi < 0) return;
+      int hot = thresholdValue(thresholdFields[2], 20, 65);
+      if (hot < 0) return;
+      thresholdDialog.dismiss();
+      applyLimits(lo, hi, hot);
+    });
   }
 
   private int thresholdValue(EditText input, int min, int max) {
@@ -800,9 +975,9 @@ public final class MainActivity extends Activity {
     protected void onDraw(Canvas c) {
       float w = getWidth(), h = getHeight() - 4;
       paint.setStrokeWidth(px(1));
-      paint.setColor(getColor(R.color.chart_grid));
+      paint.setColor(theme.rule);
       for (int i = 0; i < 3; i++) c.drawLine(0, 2 + i * h / 2, w, 2 + i * h / 2, paint);
-      paint.setColor(getColor(R.color.chart_line));
+      paint.setColor(theme.accent);
       paint.setStrokeWidth(px(2));
       PointF last = null;
       for (PointF p : data) {

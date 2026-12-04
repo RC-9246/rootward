@@ -4,12 +4,23 @@ Rootward is an Android battery-care app with a Chinese interface. The ACC editio
 
 | 安装包 | 适合哪台手机 | 能做什么 |
 | --- | --- | --- |
-| [归根 2.1 · ACC 版](https://github.com/RC-9246/rootward/releases/download/v2.1/Rootward-2.1.apk) | 已 root、内核支持停充 | 通过 ACC 控制真实充电，保存命名的电量与温控方案，读回四项阈值，跨插拔保持停充，可手动或跟随系统闹钟补电，支持低温回滞、可撤销慢充和完整巡航实测。 |
-| [归根 · Shizuku 1.8](https://github.com/RC-9246/rootward/releases/download/v2.1/Rootward-Shizuku-1.8.apk) | 无 root，Shizuku 可选 | 跨插拔提醒、逐日出发与临时目标、策略与执行记录、单段曲线、两段充放电对比、容量分析、快捷磁贴和可选的 Home Assistant 或 Shelly 计量插座控制。授权 Shizuku 后可读驱动和系统应用耗电，兼容机型可直接限充。 |
+| [归根 2.2.2 · ACC 版](https://github.com/RC-9246/rootward/releases/download/v2.2.2/Rootward-2.2.2.apk) | 已 root、内核支持停充 | 通过 ACC 控制真实充电，保存命名的电量与温控方案，读回四项阈值，跨插拔保持停充，可手动或跟随系统闹钟补电，支持低温回滞、可撤销慢充和完整巡航实测。 |
+| [归根 · Shizuku 1.8.4](https://github.com/RC-9246/rootward/releases/download/v2.2.2/Rootward-Shizuku-1.8.4.apk) | 无 root，Shizuku 可选 | 跨插拔提醒、逐日出发与临时目标、策略与执行记录、单段曲线、两段充放电对比、容量分析、快捷磁贴和可选的 Home Assistant 或 Shelly 计量插座控制。授权 Shizuku 后可读驱动和系统应用耗电，兼容机型可直接限充。 |
 
 两个版本使用独立包名，可以并存。若选择多个充电控制器，请检查各自的电量与温控限制。[Shizuku 版的功能、授权与构建方法](shizuku/README.md)
 
-[十一项新功能、适用机型与实测结果](docs/care-extensions.md) · [AlDente 与 Android 同类功能逐项对照](docs/five-round-comparison.md) · [APK、两份源码包和校验值](https://github.com/RC-9246/rootward/releases/tag/v2.1) · [全部发行版本](https://github.com/RC-9246/rootward/releases)
+[十一项新功能、适用机型与实测结果](docs/care-extensions.md) · [AlDente 与 Android 同类功能逐项对照](docs/five-round-comparison.md) · [APK、两份源码包和校验值](https://github.com/RC-9246/rootward/releases/tag/v2.2.2) · [全部发行版本](https://github.com/RC-9246/rootward/releases)
+
+## 主题与桌面小组件
+
+在首页点「主题包」，可选原生概览、自然手记、专业仪表、健康摘要、分组设置和股市式趋势。应用会记住选择。已添加的桌面组件会随所选主题更新配色，明细随组件尺寸与系统字号调整。
+
+| 安装包 | 添加入口 | 桌面小组件 |
+| --- | --- | --- |
+| ACC | 充电控制 → 添加桌面小组件 | 「ACC 充电控制」展示电量、温度、上次成功读回的阈值及时间，点开进入充电控制。「电池端功率」点开进入养护分析。 |
+| Shizuku | 本机记录 → 添加桌面小组件 | 「电池养护」展示电量、温度、上下限和保护状态。「电池端功率」展示电流、电压及估算功率，点开进入分析。两者均可免 Shizuku 使用。 |
+
+点组件的「刷新」可更新系统读数。驱动缺测的字段显示为「—」。要重新核实 ACC 阈值，请在应用的充电控制页点「刷新」。从旧版升级后，原有电池养护组件可在桌面原位使用。
 
 ## 内置 ACC 与 Magisk
 

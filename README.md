@@ -1,71 +1,157 @@
+<a id="en"></a>
+
 # Rootward · 归根
 
-Rootward is an Android battery-care app with a Chinese interface. The ACC edition controls charging on a compatible rooted phone. The Shizuku edition monitors stock phones, can switch a dedicated charger outlet through Home Assistant or a supported Shelly plug, and supports on-device charging control when the kernel grants Android’s shell access to a compatible interface. The ACC edition supports Android 6.0 and later. The non-root edition supports Android 7.0 and later.
+**Android battery care you can verify.** Set a daily charge range, make a one-time exception for a trip, and check what actually happened. Rootward offers an **ACC edition for compatible rooted devices** and a **Shizuku edition for stock Android**. Monitoring and reminders in the Shizuku edition do not require Shizuku or root.
 
-| 安装包 | 适合哪台手机 | 能做什么 |
+[简体中文 ↓](#zh-cn) · [Release notes, source archives and checksums](https://github.com/RC-9246/rootward/releases/tag/v2.2.2) · [Report device compatibility](https://github.com/RC-9246/rootward/issues)
+
+## Download and choose an edition
+
+| Edition | Install requirement | What can actually stop charging? |
 | --- | --- | --- |
-| [归根 2.2.2 · ACC 版](https://github.com/RC-9246/rootward/releases/download/v2.2.2/Rootward-2.2.2.apk) | 已 root、内核支持停充 | 通过 ACC 控制真实充电，保存命名的电量与温控方案，读回四项阈值，跨插拔保持停充，可手动或跟随系统闹钟补电，支持低温回滞、可撤销慢充和完整巡航实测。 |
-| [归根 · Shizuku 1.8.4](https://github.com/RC-9246/rootward/releases/download/v2.2.2/Rootward-Shizuku-1.8.4.apk) | 无 root，Shizuku 可选 | 跨插拔提醒、逐日出发与临时目标、策略与执行记录、单段曲线、两段充放电对比、容量分析、快捷磁贴和可选的 Home Assistant 或 Shelly 计量插座控制。授权 Shizuku 后可读驱动和系统应用耗电，兼容机型可直接限充。 |
+| **[ACC 2.2.2 APK](https://github.com/RC-9246/rootward/releases/download/v2.2.2/Rootward-2.2.2.apk)** | Android **6.0+** (API 23); working root and ACC for control | ACC operates a supported hardware charging switch. Root access alone does not guarantee this switch exists or works. |
+| **[Shizuku 1.8.4 APK](https://github.com/RC-9246/rootward/releases/download/v2.2.2/Rootward-Shizuku-1.8.4.apk)** | Android **7.0+** (API 24); no root; Shizuku is optional | A supported shell-writable kernel interface, a supported manufacturer protection setting, or a configured dedicated Home Assistant/Shelly outlet, depending on the device and mode. Without a compatible control path, the app **monitors and reminds; it does not stop charging**. |
 
-两个版本使用独立包名，可以并存。若选择多个充电控制器，请检查各自的电量与温控限制。[Shizuku 版的功能、授权与构建方法](shizuku/README.md)
+Both builds target Android 17 and use separate package IDs. You can install both, but avoid having multiple controllers manage the same charging path. The current app interface is Simplified Chinese; this English README is not a claim of an English UI.
 
-[十一项新功能、适用机型与实测结果](docs/care-extensions.md) · [AlDente 与 Android 同类功能逐项对照](docs/five-round-comparison.md) · [APK、两份源码包和校验值](https://github.com/RC-9246/rootward/releases/tag/v2.2.2) · [全部发行版本](https://github.com/RC-9246/rootward/releases)
+## Why Rootward
 
-## 主题与桌面小组件
+- **A charge range that survives unplugging.** Set a daily range of **50–75%**. After reaching 75%, reconnecting at 60% does not start a new charge cycle: Rootward keeps waiting for 50%, subject to the selected control path and protection conditions. If you are still on the way *up* to 75%, passing 60% does not stop that charge.
+- **Temporary exceptions without losing your routine.** Continue to the usual cap, schedule a top-up, or explicitly set a one-time higher trip target. A trip override ends when the target is reached, the deadline expires or you cancel. The Shizuku edition also offers per-day departure plans and can estimate a lead time from usable local charging history.
+- **See the rule, the response and the result.** ACC profiles read back all four charge/temperature thresholds after applying them. Shizuku execution history separates the policy decision, driver or outlet acknowledgment, and later Android readings. A successful command is not proof that battery current reached zero.
+- **Use the parts your phone supports.** Start with local recording and reminders. Add Shizuku diagnostics, a compatible device switch, or an external outlet only if needed. Both editions include six home-screen themes and resizable widgets that follow the app theme.
 
-在首页点「主题包」，可选原生概览、自然手记、专业仪表、健康摘要、分组设置和股市式趋势。应用会记住选择。已添加的桌面组件会随所选主题更新配色，明细随组件尺寸与系统字号调整。
+## Feature and compatibility matrix
 
-| 安装包 | 添加入口 | 桌面小组件 |
+| Capability | ACC edition | Shizuku edition |
 | --- | --- | --- |
-| ACC | 充电控制 → 添加桌面小组件 | 「ACC 充电控制」展示电量、温度、上次成功读回的阈值及时间，点开进入充电控制。「电池端功率」点开进入养护分析。 |
-| Shizuku | 本机记录 → 添加桌面小组件 | 「电池养护」展示电量、温度、上下限和保护状态。「电池端功率」展示电流、电压及估算功率，点开进入分析。两者均可免 Shizuku 使用。 |
+| Daily range and temperature protection | Separate resume/stop levels; named four-threshold profiles; low-temperature pause and recovery; ACC daemon diagnostics | Charge/temperature rules and reminders; applies control only when an appropriate backend is available |
+| Reconnect behavior | Daemon retains the charge-cycle phase through disconnect/reconnect when strict range control is enabled | Retains the observed policy phase; reminder-only mode does not cut power |
+| Departure and top-up | Manual continuation to the existing cap, a one-time scheduled window, a one-off trip target and system-alarm top-up | One-time trip target, per-day departure planning, system-alarm top-up and skip/undo controls |
+| Charging controls | Bundled upstream ACC module; optional reversible charge-current limit on a supported standard driver | Standard `charge_behaviour` control where shell can write; selected OEM settings; external outlet control |
+| Diagnostics and history | Battery-side trends, ACC configuration and driver readback, cycle verification | Local history and CSV, in-app session comparison, policy/action/observation timeline, optional Shizuku driver diagnostics and system-estimated per-UID battery use |
+| Battery and accessory analysis | Capacity trends and replacement records, overnight snapshots and matched charger/cable comparison when readings are available | The same diagnostic categories, plus local session exploration and CSV export |
+| Widgets and themes | Charge control and battery-side power widgets | Battery-care and battery-side power widgets work without Shizuku |
 
-点组件的「刷新」可更新系统读数。驱动缺测的字段显示为「—」。要重新核实 ACC 阈值，请在应用的充电控制页点「刷新」。从旧版升级后，原有电池养护组件可在桌面原位使用。
+### Stock Android: what each control path means
 
-## 内置 ACC 与 Magisk
+- **Standard Android, no root or Shizuku for battery monitoring:** use readings, reminders and local history. Notification visibility and background recording depend on Android settings and OEM restrictions.
+- **Shizuku + supported driver:** direct charging control requires an identifiable battery driver exposing `auto` and `inhibit-charge` through a shell-writable `charge_behaviour` interface. ADB-mode Shizuku does **not** grant that hardware interface to a phone that lacks it. Android 11+ can use wireless debugging where supported; Android 7–10 can start Shizuku from a computer. It generally needs restarting after a reboot.
+- **Shizuku + OEM setting:** selected One UI 4–5, One UI 8 and ColorOS/OxygenOS 15 configurations are documented. Supported Pixel configurations can be **checked read-only** in Rootward. An OEM setting uses that firmware's own preset and behavior, not Rootward's arbitrary range. Verify actual current afterward.
+- **Dedicated external outlet:** use Home Assistant or supported metering Shelly Plug S models/firmware. This switches power **at the wall**, not charging inside the phone. Supported Shelly setups expose wall watts and cumulative Wh; automatic restoration is constrained to an outlet still marked as switched off by Rootward. Local-network access on Android 17 may require permission. Use a dedicated charger outlet, not one serving other equipment.
 
-ACC 版通过标准 `su` 获取用户授予的 root 权限，Magisk 可以提供该权限并安装 ACC 模块。使用其他 root 方案时，除了兼容的 `su` 和硬件充电开关，还需满足 ACC 的 BusyBox 依赖，并在开机后运行 `/data/adb/vr25/acc/service.sh` 初始化守护进程。[ACC v2023.10.16 安装要求](https://github.com/VR-25/acc/blob/v2023.10.16/README.md#requirements)
+[Shizuku setup and ROM-specific details](shizuku/README.md) · [Home Assistant setup](shizuku/home-assistant/README.md) · [Android compatibility and test scope](docs/android-compatibility.md)
 
-Android 6 用户首次安装或迁移巡航插件时，归根会核对 ACC 初始化的 BusyBox 工具目录，再用其中的命令完成校验与替换，并读回新插件。Android 6 测试使用 Magisk 提供的 BusyBox。
+## How it compares
 
-ACC 版签名 APK 内置 VR25 发布的原版 ACC 模块。首次安装时，在「充电控制 → 内置 ACC 模块 → 导出模块 ZIP」选择保存位置，然后在 Magisk 的「模块 → 从本地安装」选择该 ZIP。按管理器提示完成安装并回到归根刷新。模块已经安装时，归根直接连接现有守护进程。升级归根本身会保留 ACC 配置。
+| Alternative | Where it fits well | When Rootward adds value |
+| --- | --- | --- |
+| **[Manufacturer protection, e.g. Pixel](https://support.google.com/pixelphone/answer/6090612)** | Prefer the built-in option if your phone has it and you only need a supported fixed limit. It requires no extra controller. | Custom lower/upper thresholds on a compatible backend, reconnection-aware rules, distinct trip goals, and a history you can inspect. Built-in limits still make sense on unsupported phones. |
+| **[ACC upstream](https://github.com/VR-25/acc/tree/v2023.10.16)** | The underlying charging engine for rooted phones; a good fit if you want to configure it directly. | A native interface with named threshold profiles, readback, trip workflows and diagnostics. Rootward uses ACC; it does not replace ACC or bypass kernel limits. |
+| **[Amply](https://github.com/d4rken-org/amply)** | Focuses on firmware charging controls with its own device list, quick toggles and a one-time full charge. It documents direct control on some devices Rootward only reads or does not cover. | Choose Rootward for ACC integration, a persisted lower/upper range, arbitrary temporary trip targets where supported, or an external outlet path. |
+| **[Chargie](https://chargie.org/chargie-app-android/)** | Dedicated USB hardware, weekly scheduling and hardware limiting that can work without the app running. | Use a compatible phone driver without new hardware, or reuse a dedicated Home Assistant/Shelly outlet. Rootward does not replace an independent USB hardware limiter. |
+| **[AccuBattery](https://accubattery.zendesk.com/hc/en-us/articles/210226445-Tab-4-charge-history-screen)** | Battery health and charging-session analysis; choose it if the analysis is the main goal. | Rootward pairs session analysis and local CSV with charge policies and supported execution paths, and distinguishes policy from measured results. |
+| **[AlDente](https://apphousekitchen.com/aldente-overview/features/)** | A macOS tool with features such as Sailing, Top Up and schedules. It is a design reference, not an Android alternative. | Rootward brings a comparable everyday range-and-top-up workflow to Android with ACC, supported firmware/driver paths and optional outlet control. |
 
-内置资产为 `acc_v2023.10.16_202310160.zip`，SHA-256 为 `fe071f77a6300f1c14aee1ffc8e22452e448635a7a40e6d97480f3b44fb8c795`。APK 离线保存完整模块，导出前校验其摘要。ACC 的版权归 VR25（2017–2023）所有，使用 GNU GPL v3 或更高版本分发。ZIP 保留上游的 `License.md`、源脚本、构建脚本、文档和署名。[ACC 官方发行包](https://github.com/VR-25/acc/releases/tag/v2023.10.16) · [此版本的完整源码与许可证](https://github.com/VR-25/acc/tree/v2023.10.16)
+This is a feature comparison against published documentation, not a universal ranking or a battery-life benchmark. See the [detailed comparison and historical version notes](docs/five-round-comparison.md) and [capability review](docs/capability-review.md).
 
-## 使用
+## Quick start
 
-- **仪表盘**显示系统报告的电量、温度、电池电流与健康状态，并用电池电压和电流估算电池端功率。打开「查看趋势」可查看前台采样记录。部分机型只提供其中一部分读数。
-- **充电控制**可设置停充上限与自然回落幅度。例如将上限设为 55%、回落设为 10 个百分点，常规恢复阈值就是 45%。温度保护可独立设置暂停与恢复温度。
-- **跨插拔保持停充**位于「充电控制」的电量区间下方。例如上限为 75%、恢复电量为 50%，开启后 ACC 到 75% 停充，此后即使在 60% 拔线并重新接入，也须等到 50% 或以下且温度等条件允许才复充。若本轮从低电量向上充，经过 60% 时仍可继续充到 75%。
-- **本次继续充电**用于已经到过上限、正在等回落的这一轮。例如在 60% 时打开，温度允许且有外部电源时，ACC 可提前恢复充电。到原上限 75% 后开关自动关闭，重新等 50%；中途关掉也会恢复等待。中间插拔线或退出应用会保留本次选择。首次从 1.3 使用这项操作时，归根会升级自己的巡航插件并重启一次 ACC 守护进程。
-- **设置一次出行目标**适合临时需要超过日常上限的人。例如日常 50%–75%，这次希望充到 90%。在「充电控制」填目标和最长时长，复核后确认。达标、到期或在界面取消后，守护进程恢复常规区间。拔线不延长时限。需要已开启跨插拔保持、运行中的受支持 ACC，以及能读到实际电量与温度的驱动。已有普通预约或手动放行时，先取消它。必要时归根在这次显式操作中升级自己的插件并重启 ACC。
-- **预约单次补电**适合希望稍后再补电的人。在已经到过上限、正等待回落的这一轮，选择今天或次日的本地开始时间，例如 07:00。07:00–08:00 内温控和外部供电允许时可以提前充电，最高仍为原上限。窗口结束，即使还没有充到上限也会恢复原巡航；到原上限、自然降至恢复线或变更电量区间都会结束预约。可随时取消，也可改为手动继续。已有 1.3 或 1.4 插件的设备只在显式操作需要新插件时升级，保留已保存的回落阶段。
-- 首次点击开启时，归根从签名 APK 安装自己的 ACC 插件，并重启 ACC 守护进程以载入插件。原有电量、温度和 `force_off` 设置保留。开启时电量已达上限便从等下限开始，已到下限则允许充电。若处在两者之间或暂时没有电量读数，请按本轮情况选择「已经到过上限」或「正在充向上限」。
-- 插件保存本轮阶段，拔线、换线、退出归根均保留该阶段。仪表盘分别展示最近读回的阶段和 Android 上报的充电状态。USB 重新协商时，驱动可能短时恢复供电，ACC 需要轮询并重新施加停充。若显示「插件待载入」，可重新载入并沿用已保存阶段。卸载归根前，可在充电控制中关闭插件。
-- 此功能适配 ACC v2023.10.16 的默认配置、百分比阈值和可用的硬件停充开关。严格模式用保存的阶段处理守护重启时的区间中段，原配置中的 `off_mid` 保留。若 `resume_temp` 带 `r`，ACC 可按温度越过恢复电量，归根会提示冲突并禁止开启跨插拔保持。
-- 在 root 管理器中授权归根，然后点「刷新」读取手机现有配置。点「应用」后，归根会从 ACC 读回设置并核对。「养护指南与初始设置」可恢复本应用首次读取的电量或温度区间。
-- 仪表盘显示带读取时间的 ACC 驱动电量、温度和状态，方便对照 Android 的显示值。单次补电使用 ACC 实际采用的电量判定。前台约每分钟复核，失去有效读数会停用相关写入。若明确读到 ACC 守护进程已停止，可以在应用内手动启动并核验状态。
+1. Download the **signed APK for your edition** from the release. The same release provides matching source archives and `SHA256SUMS`. The edition’s existing signing key is retained for in-place upgrades.
+2. **ACC:** grant root. If ACC is already running, refresh to read its configuration. Otherwise, open **充电控制 → 内置 ACC 模块 → 导出模块 ZIP** and install the bundled upstream module through Magisk. Non-Magisk setups must still meet [ACC's root, BusyBox and daemon requirements](https://github.com/VR-25/acc/blob/v2023.10.16/README.md#requirements).
+3. **Shizuku:** start with recording and reminders. If you want direct or outlet control, read the [setup guide](shizuku/README.md), verify the selected control path, then check the device's observed charging state. Do not infer compatibility from Android version alone.
 
-### ACC 1.9 的电量与温控方案
+## What has been verified
 
-在「充电控制 → 电量与温控方案」可以预览长期接电（45–55%、35–38°C）、日常巡航（50–75%、35–40°C）与出行（65–90%、35–40°C）。四个数字依次表示电量恢复线、停充上限、温度恢复线和高温暂停线。点「保存当前阈值」可以把从 ACC 读到的四项保存为本机命名方案。可覆盖同名方案或删除自定义方案。只保存或浏览方案时不会写入充电配置。
+The [2.2.2 / 1.8.4 release](https://github.com/RC-9246/rootward/releases/tag/v2.2.2) records the six themes, resizable widgets and retained signing. The [earlier detailed validation](docs/care-extensions.md) separately documents an **ACC 2.0 → 2.1 in-place upgrade on a OnePlus 8T**, with the daemon/plugin observed and ACC configuration unchanged, plus repeated tests using controlled battery inputs, emulators and a local plug-protocol test service. The [Android test matrix](docs/android-compatibility.md) distinguishes old-API installs, newer display/16 KB tests and preview-image coverage. These are not physical charging tests for every ROM, a complete natural discharge cycle on the OnePlus, or validation of all real Shelly hardware.
 
-选择方案后，界面列出当前值和所选值。点「应用并核对」时，归根重新检查 ACC 的关机阈值和百分比模式，一次提交四项设置，逐项读回。现有恢复温度带 `r` 时沿用这个后缀，界面会提示其允许温度条件越过电量下限。方案只包含这四项。跨插拔巡航开关和高级控制项仍由各自入口管理。
+Battery-side power is estimated from the phone's voltage and net battery current. It is not charger input power. Capacity is a trend estimate where the device supplies usable charge counters, not a laboratory health measurement. Missing readings are shown as missing.
 
-「充电控制 → ACC 高级诊断」显示最近一次从 ACC 成功读取的电流与电压上限、冷却的起始电量或电压、温度、充电与冷却时长、冷却电流、空闲偏好、空闲电流阈值及开关配置。空配置与缺少字段分别显示。电池端实测可对照仪表盘。ACC v2023.10.16 对电量控制值大于 3000 的项按毫伏比较，101–3000 则按百分比比较并超出通常的 0–100% 范围。高级诊断只读取配置。[ACC 默认配置与单位](https://github.com/VR-25/acc/blob/v2023.10.16/install/default-config.txt) · [ACC 阈值判断](https://github.com/VR-25/acc/blob/v2023.10.16/install/accd.sh)
+[Charging experiments and limits](docs/care-extensions.md) · [Offline CSV session viewer](shizuku/tools/session-viewer.html) · [Build the Shizuku edition](shizuku/README.md)
 
-[导出 CSV 的离线会话查看器](shizuku/tools/session-viewer.html) · [五轮回归与下载校验](docs/five-round-audit.md) · [本轮竞品与原厂方案调研](docs/capability-review.md) · [查看能力边界和竞品功能取舍](docs/capabilities.md) · [Android 版本与界面验证范围](docs/android-compatibility.md)
+<a id="zh-cn"></a>
 
-## 构建与签名
+# 简体中文 · 归根
 
-准备 Bash、JDK 17、Android SDK Platform 37.2、Build Tools 37.0.0、zip 与 openssl。将 `ANDROID_HOME` 指向本机 SDK 根目录，在项目根目录运行构建脚本。
+**能核对执行结果的 Android 电池养护工具。** 日常设一个充电区间，出门前临时补电，再从记录里看清规则、执行回执和实际充电状态。归根有面向兼容 Root 设备的 **ACC 版**，也有面向原厂系统的 **Shizuku 版**。后者的记录和提醒不需要 Root，也不需要 Shizuku。
+
+[返回英文](#en) · [发布说明、源码包与校验值](https://github.com/RC-9246/rootward/releases/tag/v2.2.2) · [反馈机型兼容性](https://github.com/RC-9246/rootward/issues)
+
+## 下载与选版
+
+| 版本 | 安装条件 | 什么情况下能真正停充？ |
+| --- | --- | --- |
+| **[ACC 2.2.2 APK](https://github.com/RC-9246/rootward/releases/download/v2.2.2/Rootward-2.2.2.apk)** | **Android 6.0+**（API 23）；控制需可用的 Root 和 ACC | ACC 经设备支持的硬件充电开关执行。**能 Root 不等于内核能停充。** |
+| **[Shizuku 1.8.4 APK](https://github.com/RC-9246/rootward/releases/download/v2.2.2/Rootward-Shizuku-1.8.4.apk)** | **Android 7.0+**（API 24）；无需 Root，Shizuku 可选 | 视机型和模式而定：兼容的可写内核接口、受支持的原厂保护设置，或已配置的 Home Assistant／Shelly 专用插座。没有可用执行路径时，**只能监测和提醒，不会切断充电**。 |
+
+两版目标系统均为 Android 17，包名独立，可并存，但不建议让多个控制器同时管理同一路充电。当前应用界面为简体中文。
+
+## 归根的优势
+
+- **跨插拔也记得这轮充到哪了。** 日常设为 **50–75%**：到 75% 停充后，回落到 60% 重插，仍等到 50% 才判断能否恢复；但如果这轮原本就在从低电量往上充，经过 60% 不会误停。实际供电是否停止取决于所用执行路径和保护条件。
+- **临时用电不必重设日常规则。** 可以手动继续充到日常上限、预约一次补电，或单次设定更高的出行目标。达标、到期或手动取消即退出出行模式。Shizuku 版还能逐日设置出发计划，并用可用的本机充电记录估算提前量。
+- **区分「想怎么充」「指令是否执行」和「电池实际在做什么」。** ACC 方案应用后逐项读回四个阈值；Shizuku 版把策略判断、驱动或插座回执、随后 Android 读数分开记录。指令成功不等于实测电流已归零。
+- **按设备能力启用，不用一次开齐。** 先开本机记录和提醒，需要时才加 Shizuku 诊断、兼容驱动或外接插座。两版均有六套首页主题和随主题配色、可调整大小的桌面小组件。
+
+## 两版功能对照
+
+| 能力 | ACC 版 | Shizuku 版 |
+| --- | --- | --- |
+| 日常电量与温控 | 分设恢复线、停充线；四阈值命名方案；低温暂停和回温恢复；ACC 守护诊断 | 电量和温度策略及提醒；仅有可用执行路径时才实际控制 |
+| 跨插拔巡航 | 开启严格巡航后，守护进程保留本轮充电阶段 | 记录观察到的策略阶段；仅提醒模式不能断电 |
+| 出发与补电 | 手动充到原上限、一次预约、临时出行目标、跟随系统闹钟 | 临时出行目标、逐日出发计划、跟随系统闹钟、跳过与撤销 |
+| 控制方式 | 内置原版 ACC；兼容标准恒流驱动时可用可撤销慢充 | 兼容的 `charge_behaviour` 接口、部分原厂设置、专用外接插座 |
+| 诊断和记录 | 电池端趋势、ACC 配置与驱动读回、跨插拔巡航实测记录 | 本机历史、CSV、两段会话对比、策略与执行记录；Shizuku 可选读驱动和系统 UID 耗电估算 |
+| 电池与配件分析 | 可用读数下支持容量趋势、换电分档、夜间待机和匹配条件下的充电器／线材比较 | 同类诊断，并可在应用内查看会话、导出 CSV |
+| 小组件与主题 | 充电控制、电池端功率 | 电池养护、电池端功率，均可不授权 Shizuku 使用 |
+
+### 无 Root 的几种方式有什么区别？
+
+- **只用 Android 标准接口：**读取电池信息、记录和提醒。通知权限及厂商后台管理会影响提醒和采样。
+- **Shizuku＋兼容驱动：**实际停充要求内核提供可识别的电池节点，支持 `auto` 和 `inhibit-charge`，并允许 ADB shell 写入 `charge_behaviour`。Shizuku 不会替手机凭空增加停充接口。Android 11 及以上可在支持的设备上无线调试启动，Android 7–10 可由电脑启动；重启后通常需要重新启动 Shizuku。
+- **Shizuku＋原厂设置：**文档列有部分 One UI 4–5、One UI 8、ColorOS／OxygenOS 15 配置；受支持的 Pixel 配置在归根里是**只读检查**。走原厂设置就采用该固件的预设和行为，不等于任意上下限。是否真的停充仍要看读数。
+- **专用外接插座：**支持 Home Assistant 或文档列明的 Shelly 计量插座与固件。切断的是**墙端供电**，不是手机内部的充电通路。兼容的 Shelly 可读墙端 W 和累计 Wh；只有仍带归根本次断电标记的插座才会自动恢复。Android 17 的局域网访问可能需要授权。请给充电器使用专用插座，不要连带其他设备。
+
+[Shizuku 操作与固件范围](shizuku/README.md) · [Home Assistant 配置](shizuku/home-assistant/README.md) · [Android 版本与验证矩阵](docs/android-compatibility.md)
+
+## 与其他工具怎么选？
+
+| 方案 | 对方更适合什么 | 归根多解决什么 |
+| --- | --- | --- |
+| **[原厂电池保护，以 Pixel 为例](https://support.google.com/pixelphone/answer/6090612)** | 手机自带、只需固定预设上限时最省事，不用加控制器。 | 兼容路径下支持自定义上下限、跨插拔等待、临时出行目标及可核对的记录。设备不兼容时优先用原厂保护。 |
+| **[ACC 上游](https://github.com/VR-25/acc/tree/v2023.10.16)** | Root 设备上的底层控制引擎，适合愿意直接配置 ACC 的用户。 | 在同一底层上加可视化配置、命名方案、逐项读回、出行补电和诊断；不替代 ACC，也不能绕过内核限制。 |
+| **[Amply](https://github.com/d4rken-org/amply)** | 偏向原厂保护设置、快速切换和充满一次；其部分支持机型在归根里只读或未适配。 | 更侧重 ACC、保留跨插拔的上下限状态，以及兼容路径下的自定义出行目标和外接插座。 |
+| **[Chargie](https://chargie.org/chargie-app-android/)** | 专用 USB 硬件、每周计划，以及 App 不运行时也能工作的硬件限制模式。 | 有兼容驱动可不买额外硬件，或复用现有 Home Assistant／Shelly 专用插座；不等同于独立 USB 硬件限流器。 |
+| **[AccuBattery](https://accubattery.zendesk.com/hc/en-us/articles/210226445-Tab-4-charge-history-screen)** | 如果主要想看电池健康与充电会话，专注统计的工具就合适。 | 把本机记录、CSV 和养护策略、执行回执接在一起，便于区分「发了动作」和「后续观察到什么」。 |
+| **[AlDente](https://apphousekitchen.com/aldente-overview/features/)** | macOS 上的 Sailing、Top Up 和定时任务工具，是设计参照，不是 Android 竞品。 | 把日常区间和临时补电的工作流带到 Android，并提供 ACC、兼容固件／驱动或外接插座等路径。 |
+
+对照基于各项目公开文档，不是所有设备的实机排名，也不承诺延长电池寿命多少。[历版逐项对照](docs/five-round-comparison.md) · [竞品与原厂能力调研](docs/capability-review.md)
+
+## 快速开始
+
+1. 从发布页下载对应的**签名 APK**。同页提供匹配的源码包和 `SHA256SUMS`；两版沿用各自原签名，可分别覆盖旧版。
+2. **ACC 版：**授权 Root。已安装并运行 ACC 的设备，先点刷新读取配置；没有 ACC 的设备，从「充电控制 → 内置 ACC 模块 → 导出模块 ZIP」导出原版模块，再通过 Magisk 安装。其他 Root 方案仍须满足 [ACC 的权限、BusyBox 和守护进程要求](https://github.com/VR-25/acc/blob/v2023.10.16/README.md#requirements)。
+3. **Shizuku 版：**先开记录与提醒。若需要驱动或插座执行，按[使用指南](shizuku/README.md)确认路径，再观察充电状态。不要仅凭系统版本判断能否停充。
+
+## 实测过什么，哪些仍需实机确认？
+
+[2.2.2／1.8.4 发布说明](https://github.com/RC-9246/rootward/releases/tag/v2.2.2)记录了六套主题、小组件及保留原签名。[早期详细验收](docs/care-extensions.md)另记录了**一加 8T 实机从 ACC 2.0 覆盖到 2.1**：核对了新插件、运行进程和未变更的 ACC 配置；策略与异常场景另外在模拟器、受控电池输入和自建插座协议服务上重复测试。[系统验证矩阵](docs/android-compatibility.md)区分低版本、较新系统的显示／16 KB 检查及预览镜像覆盖。不把这些结果说成新版已在所有 ROM 实测停充、该一加已完成一次自然回落全程，或所有 Shelly 实物均已验证。
+
+电池端功率用手机报告的电压与电池净电流估算，不是充电器输入功率。容量需要有效的电荷计数，只用于同一设备的趋势参考。缺测不填零。
+
+[养护功能与实测范围](docs/care-extensions.md) · [离线 CSV 会话查看器](shizuku/tools/session-viewer.html) · [Shizuku 版构建文档](shizuku/README.md)
+
+## Build · 构建与上游
+
+ACC build requirements: Bash, JDK 17, Android SDK Platform 37.2, Build Tools 37.0.0, `zip` and `openssl`. Set `ANDROID_HOME`, then run from the repository root:
 
 ```bash
 ./build.sh
 ```
 
-构建脚本会签名并验证 APK，输出为 `build/Rootward.apk`。首次构建会在项目上一级的 `signing/` 生成 `accpanel.p12` 和 `passphrase`。也可以在构建前将 `ACC_SIGNING_DIR` 指向自己的签名目录。
+The script builds and verifies `build/Rootward.apk`. Preserve the existing signing key to upgrade app ID `io.local.accpanel`; keep the keystore and passphrase private. See the [Shizuku build guide](shizuku/README.md) for the separate package.
 
-请私下备份签名目录中的两个文件。构建更新时复用该目录，Android 才能用同一签名覆盖安装原版本。应用包名为 `io.local.accpanel`。
+ACC 版构建依赖 Bash、JDK 17、Android SDK Platform 37.2、Build Tools 37.0.0、`zip` 和 `openssl`。设置 `ANDROID_HOME` 后在仓库根目录运行上面的命令。构建输出为 `build/Rootward.apk`；覆盖更新需沿用原签名，请勿提交密钥库或口令。
 
-发布新版本时，给对应的源码提交打标签，在该版本的 GitHub Release 中上传签名 APK、源码包和 `SHA256SUMS`，并更新本页的安装包链接。
+The ACC APK includes the original **VR25 ACC v2023.10.16** ZIP, distributed under GNU GPL v3 or later with original notices and sources. ACC 版内置上游原版模块，保留原署名、源码及许可证。 [Upstream release · 上游发行包](https://github.com/VR-25/acc/releases/tag/v2023.10.16) · [Source and license · 源码与许可证](https://github.com/VR-25/acc/tree/v2023.10.16)

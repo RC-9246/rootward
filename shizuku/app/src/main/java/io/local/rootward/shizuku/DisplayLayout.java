@@ -25,7 +25,8 @@ final class DisplayLayout {
             | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
     if (bars != null)
       bars.setSystemBarsAppearance(
-          activity.getResources().getBoolean(R.bool.light_bars) ? icons : 0, icons);
+          (activity.getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+              == android.content.res.Configuration.UI_MODE_NIGHT_YES ? 0 : icons, icons);
     page.setOnApplyWindowInsetsListener(
         (v, insets) -> {
           Insets safe =

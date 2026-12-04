@@ -2,6 +2,7 @@ package io.local.rootward.shizuku;
 
 import android.content.Context;
 import android.os.Binder;
+import android.os.Bundle;
 import android.os.Process;
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -175,10 +176,21 @@ public final class BatteryReader extends IBatteryReader.Stub {
 
   @Override
   public String readSnapshot() {
+    return readDiagnostics().getString("report");
+  }
+
+  @Override
+  public Bundle readDiagnostics() {
     if (Process.myUid() != 2000) throw new SecurityException("请以 ADB 模式启动 Shizuku");
     StringBuilder report = new StringBuilder("Shizuku · ADB shell (UID 2000)");
-    report.append(SupplyReport.read(java.nio.file.Paths.get("/sys/class/power_supply")));
+    SupplyReport.Gauge gauge = new SupplyReport.Gauge();
+    long readAt = System.currentTimeMillis();
+    report.append(SupplyReport.read(java.nio.file.Paths.get("/sys/class/power_supply"), gauge));
     appendBatteryService(report);
-    return report.toString();
+    Bundle snapshot = new Bundle();
+    snapshot.putString("report", report.toString());
+    snapshot.putBundle("gauge", BatteryHealthActivity.driver("Shizuku", readAt, gauge.cycles,
+        gauge.fullUah, gauge.designUah));
+    return snapshot;
   }
 }

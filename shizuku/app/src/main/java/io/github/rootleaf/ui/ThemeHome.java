@@ -68,6 +68,11 @@ public final class ThemeHome extends LinearLayout {
 
     public ThemeHome(Activity activity, ThemePack pack, Readings readings, boolean battery,
                      String actionName, Runnable action, String moreName, Runnable more) {
+        this(activity, pack, readings, battery, actionName, action, moreName, more, null);
+    }
+
+    public ThemeHome(Activity activity, ThemePack pack, Readings readings, boolean battery,
+                     String actionName, Runnable action, String moreName, Runnable more, Runnable healthDetails) {
         super(activity);
         this.activity = activity; this.pack = pack; this.readings = readings; this.battery = battery;
         first = battery ? "当前电量" : "可用运存";
@@ -82,6 +87,15 @@ public final class ThemeHome extends LinearLayout {
         picker.setContentDescription("主题包，当前" + pack.design.label);
         header.addView(picker, new LayoutParams(WRAP, WRAP));
         addView(header);
+        if (healthDetails != null) {
+            Button health = button("电池健康详情", healthDetails);
+            health.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+            health.setTypeface(pack.titleFace);
+            health.setBackground(new android.graphics.drawable.RippleDrawable(
+                    android.content.res.ColorStateList.valueOf(pack.rule), pack.shape(activity, pack.soft, false), null));
+            health.setPadding(dp(14), dp(4), dp(14), dp(4));
+            addView(health, new LayoutParams(MATCH, WRAP));
+        }
 
         LinearLayout panel = panel(pack.design == ThemePack.Design.NATIVE ? pack.soft : pack.surface);
         switch (pack.design) {

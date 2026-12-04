@@ -36,6 +36,7 @@ public final class BatteryView {
         void apply(int lower, int upper);
         void guide();
         void history();
+        void healthDetails();
         void bundledAcc();
         void profiles();
         void advanced();
@@ -124,7 +125,7 @@ public final class BatteryView {
 
         LinearLayout dashboard = column();
         themeHome = new ThemeHome(activity, theme, readings, true,
-                "充电控制", this::openChargeControls, "查看趋势", actions::history);
+                "充电控制", this::openChargeControls, "查看趋势", actions::history, actions::healthDetails);
         dashboard.addView(themeHome, block());
         gap(dashboard, 12);
         addChargingRange(dashboard);

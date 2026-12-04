@@ -32,6 +32,7 @@ final class ShellLink {
   private ServiceConnection connection;
   private boolean binding, closed, busy;
   private String report, message;
+  private android.os.Bundle gauge;
   private String observedBattery = "";
   private int observed = ChargeBehaviour.UNAVAILABLE;
   private volatile int session;
@@ -72,7 +73,7 @@ final class ShellLink {
     args =
         new Shizuku.UserServiceArgs(new ComponentName(activity, BatteryReader.class))
             .tag("rootward-diagnostics")
-            .version(10)
+            .version(11)
             .daemon(false)
             .processNameSuffix("battery_reader");
   }
@@ -100,6 +101,10 @@ final class ShellLink {
 
   int mode() {
     return live(server, reader) ? observed : ChargeBehaviour.UNAVAILABLE;
+  }
+
+  android.os.Bundle healthSnapshot() {
+    return live(server, reader) ? gauge : null;
   }
 
   boolean canWrite() {
@@ -399,7 +404,7 @@ final class ShellLink {
         () -> {
           try {
             if (generation != session || !live(gateway, target)) throw new RemoteException();
-            String snapshot = action == ChargeBehaviour.PROBE ? target.readSnapshot() : null;
+            android.os.Bundle snapshot = action == ChargeBehaviour.PROBE ? target.readDiagnostics() : null;
             android.os.Bundle readMode = target.chargeMode("", ChargeBehaviour.PROBE);
             String battery = readMode.getString("id", "");
             int result = readMode.getInt("mode", ChargeBehaviour.UNCONFIRMED);
@@ -432,7 +437,10 @@ final class ShellLink {
                   busy = false;
                   observed = actual;
                   observedBattery = battery;
-                  if (snapshot != null) report = snapshot;
+                  if (snapshot != null) {
+                    report = snapshot.getString("report");
+                    gauge = snapshot.getBundle("gauge");
+                  }
                   message = (notice == null ? "" : notice + " ") + describe(actual);
                   if (!prefs.getBoolean("cruise", false)
                       && (actual == ChargeBehaviour.AUTO || actual == ChargeBehaviour.EXTERNAL))
@@ -484,6 +492,7 @@ final class ShellLink {
     binding = busy = false;
     observed = ChargeBehaviour.UNAVAILABLE;
     report = message = null;
+    gauge = null;
     main.removeCallbacks(timeout);
     if (old != null) {
       try {

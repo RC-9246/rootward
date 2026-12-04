@@ -471,6 +471,13 @@ public final class MainActivity extends Activity implements BatteryView.Actions,
     }
     @Override public void history() { openInfo(InfoDialog.TREND); }
 
+    @Override public void healthDetails() {
+        Bundle gauge = state == null ? null : io.local.rootward.shizuku.BatteryHealthActivity.driver(
+                "ACC", state.snapshotMillis, state.cycleCount == null ? -1 : state.cycleCount,
+                state.fullUah, state.designUah);
+        io.local.rootward.shizuku.BatteryHealthActivity.open(this, gauge);
+    }
+
     private void openInfo(int page) {
         if (getFragmentManager().findFragmentByTag("info") != null) return;
         InfoDialog info = new InfoDialog();

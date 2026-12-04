@@ -13,7 +13,18 @@ public final class AccReadbackTest {
     public static void main(String[] args) throws Exception {
         Path iface = fixture.resolve("runtime/.batt-interface.sh");
         Files.write(iface, "battCapacity=gauge/capacity\nbattStatus=gauge/status\ntemp=gauge/temp\n".getBytes(StandardCharsets.UTF_8));
+        Path gauge = fixture.resolve("supplies/gauge");
+        Files.write(gauge.resolve("type"), "Battery\n".getBytes(StandardCharsets.US_ASCII));
+        Files.write(gauge.resolve("charge_full"), "3600000\n".getBytes(StandardCharsets.US_ASCII));
+        Files.write(gauge.resolve("charge_full_design"), "4000000\n".getBytes(StandardCharsets.US_ASCII));
         AccBackend.State first = AccBackend.read();
+        require(first.fullUah == 3600000 && first.designUah == 4000000);
+        Files.write(gauge.resolve("scope"), "Device\n".getBytes(StandardCharsets.US_ASCII));
+        require(AccBackend.read().fullUah == -1);
+        Files.delete(gauge.resolve("scope"));
+        Files.delete(gauge.resolve("charge_full_design"));
+        AccBackend.State partial = AccBackend.read();
+        require(partial.fullUah == 3600000 && partial.designUah == -1);
         require(first.tripTarget == 0 && first.tripUntil == 0);
         String trip = "__VERSION__\nv2023.10.16 (202310160)\n__DAEMON__\n0\n__SETTINGS__\n"
                 + "resume_capacity=50\npause_capacity=75\nmax_temp=50\nresume_temp=45\n"

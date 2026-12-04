@@ -1,6 +1,6 @@
 # 归根 · Shizuku | Rootward
 
-无需 root 的 Android 电池养护工具。支持 Android 7.0 及以上，界面使用中文，包名为 `io.local.rootward.shizuku`，可与归根 ACC 版并存。[下载已发布的 1.8.4 APK](https://github.com/RC-9246/rootward/releases/download/v2.2.2/Rootward-Shizuku-1.8.4.apk)
+无需 root 的 Android 电池养护工具。支持 Android 7.0 及以上，界面使用中文，包名为 `io.local.rootward.shizuku`，可与归根 ACC 版并存。[下载已发布的 1.9 APK](https://github.com/RC-9246/rootward/releases/download/v2.3/Rootward-Shizuku-1.9.apk)
 
 1.8.4 的首页可切换六套界面主题。桌面电池养护和功率组件会随所选主题更新配色。「本机记录」可按更换的电池查看容量月报和导出长期记录。
 
@@ -11,6 +11,12 @@
 | 普通 Android 手机 | 跨插拔电量提醒、手动和预约补电提醒、高温提醒、供电与散热诊断、本地历史、容量和用量分析、方案与桌面组件 |
 | 有 Home Assistant 充电插座 | 根据同一电量和温度策略控制充电器供电，每次操作后读取插座状态，无需 Shizuku |
 | 通过 ADB 启动并授权 Shizuku | 读取供电驱动和系统估算的应用耗电；内核向 shell 开放写权限时，还可控制兼容的停充开关或修改原生限充阈值 |
+
+## 电池健康详情
+
+从首页点「电池健康详情」，即可查看系统报告的健康状态、近 30 天容量估算，以及按换电记录分组的容量月报。点「查看估算依据」可了解哪些充电记录能用于估算。已授权 Shizuku 的设备可先在首页打开「Shizuku 驱动诊断」读取驱动，再回到详情页查看它提供的满充容量、设计容量、循环次数和读取时间。
+
+详情页可直接切换六套主题，深浅色配色同步更新，返回首页会沿用当前选择。页面切换和展开说明跟随系统动画设置。
 
 ## 电量和温度提醒
 
@@ -144,7 +150,7 @@
 ./build.sh
 ```
 
-构建过程从 Maven Central 和 Google Maven 下载固定版本的依赖并验证 SHA-256，然后签名及校验 `build/Rootward-Shizuku-1.8.4.apk`。默认与 ACC 版共用仓库外的 `signing/` 目录，可用 `ACC_SIGNING_DIR` 设置其他私有目录。自行构建的更新包需复用同一签名密钥。
+构建过程从 Maven Central 和 Google Maven 下载固定版本的依赖并验证 SHA-256，然后签名及校验 `build/Rootward-Shizuku-1.9.apk`。默认与 ACC 版共用仓库外的 `signing/` 目录，可用 `ACC_SIGNING_DIR` 设置其他私有目录。自行构建的更新包需复用同一签名密钥。
 
 Android 7 使用系统的传统通知。Android 8 起，若单独关闭电量与温度提醒渠道，归根会提示并提供对应的系统设置入口。
 

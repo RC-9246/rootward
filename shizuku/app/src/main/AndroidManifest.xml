@@ -1,5 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.local.rootward.shizuku"
-    android:versionCode="15" android:versionName="1.8.4">
+    android:versionCode="16" android:versionName="1.9">
     <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="37"/>
     <queries>
         <package android:name="moe.shizuku.privileged.api"/>
@@ -23,6 +23,7 @@
             android:multiprocess="false"/>
         <provider android:name=".AutomationSignal" android:authorities="io.local.rootward.shizuku.automation"
             android:exported="true" android:grantUriPermissions="false"/>
+        <activity android:name=".BatteryHealthActivity" android:label="电池健康详情" android:exported="false"/>
         <activity android:name=".MainActivity" android:exported="true"
             android:windowSoftInputMode="adjustResize"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden">

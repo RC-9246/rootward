@@ -219,7 +219,8 @@ public final class MainActivity extends Activity implements ThemePack.Host {
     ThemeHome page = headers.get(theme);
     if (page == null) {
       page = new ThemeHome(this, theme, homeReadings, true, "电量与温度阈值", () -> configure(null),
-          "养护记录", () -> CareEvents.show(this, Long.MAX_VALUE));
+          "养护记录", () -> CareEvents.show(this, Long.MAX_VALUE),
+          () -> BatteryHealthActivity.open(this, shell.healthSnapshot()));
       headers.put(theme, page);
     }
     return page;

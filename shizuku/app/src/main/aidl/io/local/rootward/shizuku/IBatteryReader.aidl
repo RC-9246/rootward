@@ -8,5 +8,6 @@ interface IBatteryReader {
     Bundle oemPolicy(String id,String before,String target,long deadline) = 7;
     void destroy() = 16777114;
     String readSnapshot() = 1;
+    Bundle readDiagnostics() = 9;
     Bundle chargeMode(String expectedId, int action) = 4;
 }

@@ -37,6 +37,10 @@ final class Reading {
 
   static Reading now(Context c) {
     Intent i = c.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+    return fromBatteryIntent(c, i);
+  }
+
+  static Reading fromBatteryIntent(Context c, Intent i) {
     return i == null || !i.getBooleanExtra(BatteryManager.EXTRA_PRESENT, true)
         ? null : new Reading(c, i);
   }

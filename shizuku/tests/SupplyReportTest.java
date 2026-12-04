@@ -27,6 +27,8 @@ public final class SupplyReportTest {
       Path pack = Files.createDirectory(root.resolve("BAT0"));
       field(pack, "type", "Battery");
       field(pack, "charge_full", "3600000");
+      field(pack, "charge_full_design", "4000000");
+      field(pack, "cycle_count", "120");
       field(pack, "manufacture_year", "2024");
       field(pack, "manufacture_month", "2");
       field(pack, "manufacture_day", "29");
@@ -34,7 +36,10 @@ public final class SupplyReportTest {
       field(usb, "type", "USB_PD");
       field(usb, "online", "1");
       field(usb, "usb_type", "SDP [PD] PD_PPS");
-      String data = SupplyReport.read(root);
+      SupplyReport.Gauge gauge = new SupplyReport.Gauge();
+      String data = SupplyReport.read(root, gauge);
+      if (gauge.fullUah != 3600000 || gauge.designUah != 4000000 || gauge.cycles != 120)
+        throw new AssertionError("Incorrect structured gauge readings");
       expect(data, "系统电池节点  BAT0");
       expect(data, "3600000");
       expect(data, "电池生产日期  2024-02-29");
@@ -51,7 +56,10 @@ public final class SupplyReportTest {
       Path other = Files.createDirectory(root.resolve("auxiliary"));
       field(other, "type", "Battery");
       field(other, "scope", "System");
-      data = SupplyReport.read(root);
+      gauge = new SupplyReport.Gauge();
+      data = SupplyReport.read(root, gauge);
+      if (gauge.fullUah != -1 || gauge.designUah != -1 || gauge.cycles != -1)
+        throw new AssertionError("Ambiguous batteries supplied health data");
       expect(data, "有多个内置电池");
       if (data.contains("3600000")) throw new AssertionError("ambiguous data leaked");
       field(other, "present", "0");

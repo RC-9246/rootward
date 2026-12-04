@@ -1,7 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="io.local.accpanel"
-    android:versionCode="17"
-    android:versionName="2.2.2">
+    android:versionCode="18"
+    android:versionName="2.3">
     <uses-sdk android:minSdkVersion="23" android:targetSdkVersion="37" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
@@ -33,6 +33,7 @@
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/care_widget"/>
         </receiver>
+        <activity android:name="io.local.rootward.shizuku.BatteryHealthActivity" android:label="电池健康详情" android:exported="false" />
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

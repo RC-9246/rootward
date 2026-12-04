@@ -32,13 +32,24 @@ public final class AccBackend {
             + "\"$acc\" -sp '" + SELECT + "' || exit $?\n"
             + StrictHold.SNAPSHOT
             + "cd /sys/class/power_supply || exit 0\n"
+            + "gauge=battery; gauge_seen=0\n"
             + "iface=/dev/.vr25/acc/.batt-interface.sh\n"
             + "if [ -r \"$iface\" ]; then while IFS='=' read -r key node; do\n"
             + "  case \"$node\" in */*) ;; *) continue;; esac\n"
             + "  case \"$key:${node#*/}\" in battCapacity:capacity|battStatus:status|temp:temp|temp:batt_temp) ;; *) continue;; esac\n"
             + "  case \"${node%%/*}\" in ''|.|..|*[!a-zA-Z0-9_.:-]*) continue;; esac\n"
+            + "  if [ \"$key\" = battCapacity ]; then\n"
+            + "    if [ \"$gauge_seen\" = 0 ]; then gauge=${node%%/*}; gauge_seen=1;\n"
+            + "    elif [ \"$gauge\" != \"${node%%/*}\" ]; then gauge=''; fi\n"
+            + "  fi\n"
             + "  if [ -r \"$node\" ] && IFS= read -r value < \"$node\"; then printf '\\n@driver/%s=%s\\n' \"$key\" \"$value\"; fi\n"
             + "done < \"$iface\"; fi\n"
+            + "if [ -n \"$gauge\" ]; then case \"$(cat \"$gauge/type\" 2>/dev/null)\" in Battery|BMS)\n"
+            + "  if [ \"$(cat \"$gauge/scope\" 2>/dev/null)\" != Device ] && [ \"$(cat \"$gauge/present\" 2>/dev/null)\" != 0 ]; then\n"
+            + "    for key in charge_full charge_full_design; do\n"
+            + "      if [ -r \"$gauge/$key\" ] && IFS= read -r value < \"$gauge/$key\"; then printf '\\n@gauge/%s=%s\\n' \"$key\" \"$value\"; fi\n"
+            + "    done\n"
+            + "  fi;; esac; fi\n"
             + "for node in usb/online battery/cycle_count bms/cycle_count; do\n"
             + "  if [ -r \"$node\" ]; then printf '\\n@%s=%s\\n' \"$node\" "
             + "\"$(cat \"$node\" 2>/dev/null)\"; fi\n"
@@ -67,6 +78,7 @@ public final class AccBackend {
         public final String version, daemon, settings, details;
         /** Hardware readings taken at snapshotMillis, independent of Android's battery broadcasts. */
         public final Integer usbOnline, cycleCount, driverLevel, driverTempTenths;
+        public final int fullUah, designUah;
         public final String driverStatus;
         public final long snapshotMillis;
         private final Map<String, String> fields;
@@ -101,6 +113,8 @@ public final class AccBackend {
             String lastTick=fields.get("@tick");
             processedAt=lastTick!=null && lastTick.matches("[1-9][0-9]{9}") ? Long.parseLong(lastTick)*1000 : 0;
             snapshotMillis = System.currentTimeMillis();
+            fullUah = gaugeCharge("@gauge/charge_full");
+            designUah = gaugeCharge("@gauge/charge_full_design");
             String online = fields.get("@usb/online");
             usbOnline = "1".equals(online) || "0".equals(online) ? Integer.valueOf(online) : null;
             driverLevel = reading("@driver/battCapacity", 0, 100);
@@ -210,6 +224,11 @@ public final class AccBackend {
         private Integer optionalCount(String key) {
             String value = fields.get(key);
             return value != null && value.matches("[0-9]{1,6}") ? Integer.valueOf(value) : null;
+        }
+
+        private int gaugeCharge(String key) {
+            String value = fields.get(key);
+            return value != null && value.matches("[0-9]{1,9}") ? Integer.parseInt(value) : -1;
         }
 
         private Integer reading(String key, int min, int max) {

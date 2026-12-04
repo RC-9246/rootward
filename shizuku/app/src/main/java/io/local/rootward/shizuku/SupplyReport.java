@@ -15,7 +15,15 @@ final class SupplyReport {
   private static final String UNAVAILABLE = "未上报或不可读";
   private static final String NO_DATE = "未上报或无有效日期";
 
+  static final class Gauge {
+    int cycles = -1, fullUah = -1, designUah = -1;
+  }
+
   static String read(Path supplies) {
+    return read(supplies, new Gauge());
+  }
+
+  static String read(Path supplies, Gauge gauge) {
     StringBuilder report = new StringBuilder();
     Path battery = null;
     try {
@@ -28,9 +36,9 @@ final class SupplyReport {
     }
     if (battery != null) {
       append(report, battery, "电池状态", "status");
-      append(report, battery, "驱动循环次数", "cycle_count");
-      append(report, battery, "满充容量（驱动原值，通常 µAh）", "charge_full");
-      append(report, battery, "设计容量（驱动原值，通常 µAh）", "charge_full_design");
+      gauge.cycles = number(append(report, battery, "驱动循环次数", "cycle_count"));
+      gauge.fullUah = number(append(report, battery, "满充容量（驱动原值，通常 µAh）", "charge_full"));
+      gauge.designUah = number(append(report, battery, "设计容量（驱动原值，通常 µAh）", "charge_full_design"));
       append(report, battery, "电池驱动温度（0.1°C）", "temp");
     }
     report.append("\n电池生产日期  ").append(battery == null ? NO_DATE : manufactureDate(battery));
@@ -78,8 +86,14 @@ final class SupplyReport {
     }
   }
 
-  private static void append(StringBuilder report, Path node, String label, String name) {
-    report.append("\n").append(label).append("  ").append(field(node, name));
+  private static int number(String value) {
+    return value.matches("[0-9]{1,9}") ? Integer.parseInt(value) : -1;
+  }
+
+  private static String append(StringBuilder report, Path node, String label, String name) {
+    String value = field(node, name);
+    report.append("\n").append(label).append("  ").append(value);
+    return value;
   }
 
   private static String field(Path node, String name) {

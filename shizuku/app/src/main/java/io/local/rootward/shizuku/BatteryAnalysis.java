@@ -189,7 +189,13 @@ final class BatteryAnalysis {
             .append(currentWeek.describe())
             .append("\n此前 7 天　")
             .append(previousWeek.describe())
-            .append("\n\n容量估算\n观察到 ")
+            .append("\n\n容量估算\n")
+            .append(capacityDescription());
+    return out.toString();
+  }
+
+  String capacityDescription() {
+    StringBuilder out = new StringBuilder("观察到 ")
             .append(poweredSegments)
             .append(" 段接电，")
             .append(candidates.size())

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="52" height="52" viewBox="0 0 80 80" role="img" aria-labelledby="title">
+  <title id="title">Rootward app icon</title>
+  <rect x="1" y="1" width="78" height="78" rx="18" fill="#173D34"/>
+  <g transform="translate(-14 -14)">
+    <path d="M74,48h2c1.7,0 3,1.3 3,3v6c0,1.7 -1.3,3 -3,3h-2z" fill="#B9F2BD"/>
+    <path d="M38,39h28c4,0 7,3 7,7v16c0,4 -3,7 -7,7H38c-4,0 -7,-3 -7,-7V46c0,-4 3,-7 7,-7z" fill="none" stroke="#DBF1DA" stroke-width="3.5" stroke-linejoin="round"/>
+    <path d="M39,45h4c1,0 2,1 2,2v14c0,1 -1,2 -2,2h-4c-1,0 -2,-1 -2,-2V47c0,-1 1,-2 2,-2z M50,45h4c1,0 2,1 2,2v14c0,1 -1,2 -2,2h-4c-1,0 -2,-1 -2,-2V47c0,-1 1,-2 2,-2z" fill="#B9F2BD"/>
+  </g>
+</svg>

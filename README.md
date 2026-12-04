@@ -6,6 +6,10 @@
 
 [简体中文 ↓](#zh-cn) · [Release notes, source archives and checksums](https://github.com/RC-9246/rootward/releases/tag/v2.2.2) · [Report device compatibility](https://github.com/RC-9246/rootward/issues)
 
+**Jump to:** [Why Rootward?](#why-en) · [Download](#download-en) · [Charge-cycle diagram](#flow-en) · [Comparisons](#compare-en) · [FAQ](#faq-en) · [Report a device](#report-en)
+
+<a id="why-en"></a>
+
 ## Why choose Rootward?
 
 **Example: 50–75% every day, 90% just for a trip.** After reaching 75%, charge-range control can keep waiting for 50% even if you reconnect at 60%. Set a one-time 90% trip target without changing the daily rule. The override ends when it reaches the target, expires or is canceled.
@@ -19,6 +23,8 @@
 
 **The difference is control plus verification:** use the level of control your phone supports, change it temporarily without losing your daily policy, and check the result. Actual charging control is hardware- and firmware-dependent. [See the full comparison ↓](#compare-en)
 
+<a id="download-en"></a>
+
 ## Download and choose an edition
 
 | Edition | Install requirement | What can actually stop charging? |
@@ -27,6 +33,20 @@
 | **[Shizuku 1.8.4 APK](https://github.com/RC-9246/rootward/releases/download/v2.2.2/Rootward-Shizuku-1.8.4.apk)** | Android **7.0+** (API 24); no root; Shizuku is optional | A supported shell-writable kernel interface, a supported manufacturer protection setting, or a configured dedicated Home Assistant/Shelly outlet, depending on the device and mode. Without a compatible control path, the app **monitors and reminds; it does not stop charging**. |
 
 Both builds target Android 17 and use separate package IDs. You can install both, but avoid having multiple controllers manage the same charging path. The current app interface is Simplified Chinese; this English README is not a claim of an English UI.
+
+<a id="flow-en"></a>
+
+## See a charge cycle
+
+```mermaid
+flowchart LR
+  A["Charge toward 75%"] --> B["75%: stop charging"]
+  B --> C["Reconnect at 60%: keep waiting"]
+  C --> D["50% or lower: resume when protection allows"]
+  D --> A
+```
+
+*Illustration, not a device trace.* This example assumes an active compatible control path and a 50–75% range. Reconnecting **before** the battery has reached 75% is different: it is still charging toward the upper limit, not waiting for the lower one. In reminder-only mode, Rootward records the same type of decision but does not cut power.
 
 ## Feature and compatibility matrix
 
@@ -66,7 +86,7 @@ This is a feature comparison against published documentation, not a universal ra
 
 ## Quick start
 
-1. Download the **signed APK for your edition** from the release. The same release provides matching source archives and `SHA256SUMS`. The edition’s existing signing key is retained for in-place upgrades.
+1. Download the **signed APK for your edition** from the release. The same release provides matching source archives and [SHA256SUMS](https://github.com/RC-9246/rootward/releases/download/v2.2.2/SHA256SUMS). The edition’s existing signing key is retained for in-place upgrades.
 2. **ACC:** grant root. If ACC is already running, refresh to read its configuration. Otherwise, open **充电控制 → 内置 ACC 模块 → 导出模块 ZIP** and install the bundled upstream module through Magisk. Non-Magisk setups must still meet [ACC's root, BusyBox and daemon requirements](https://github.com/VR-25/acc/blob/v2023.10.16/README.md#requirements).
 3. **Shizuku:** start with recording and reminders. If you want direct or outlet control, read the [setup guide](shizuku/README.md), verify the selected control path, then check the device's observed charging state. Do not infer compatibility from Android version alone.
 
@@ -78,6 +98,37 @@ Battery-side power is estimated from the phone's voltage and net battery current
 
 [Charging experiments and limits](docs/care-extensions.md) · [Offline CSV session viewer](shizuku/tools/session-viewer.html) · [Build the Shizuku edition](shizuku/README.md)
 
+<a id="faq-en"></a>
+
+## FAQ
+
+<details>
+<summary><strong>Does it stop charging on my phone without root?</strong></summary>
+
+Install the Shizuku edition to use monitoring and reminders first. Actual control needs a supported OEM setting, a compatible writable driver or a dedicated supported outlet. If you're testing a driver, run the read-only compatibility check first. An Android version number, a successful Shizuku grant, or a confirmed OEM setting does not prove the battery stopped charging.
+
+</details>
+
+<details>
+<summary><strong>I reconnected below the cap. Why did charging resume?</strong></summary>
+
+The two thresholds describe a cycle, not a universal block between the two numbers. If the battery never reached the upper limit on this cycle, it can keep charging. If it had reached the cap, check the saved phase, whether the controller was active, and the later battery reading. A short change while USB renegotiates is not the same as sustained charging. Also check for another app or OEM feature setting a conflicting limit.
+
+</details>
+
+<details>
+<summary><strong>Can I tell if my charger or cable is faster?</strong></summary>
+
+Compare two recorded sessions under similar battery level, temperature and screen-use conditions. Rootward can compare matched samples, but the reported battery-side current includes the phone's own load. Use an independent USB meter for charger-side measurements, or a metering outlet for wall power.
+
+</details>
+
+<a id="report-en"></a>
+
+## Help test a device
+
+A useful [compatibility report](https://github.com/RC-9246/rootward/issues/new) names the **phone model, exact ROM/Android build, Rootward edition/version and control path**. Include the two thresholds, whether the cap had already been reached before reconnecting, what you expected, and what actually happened. If possible, attach a redacted screenshot or short log excerpt showing the policy, readback and observed state. Remove device identifiers, outlet addresses and credentials.
+
 <a id="zh-cn"></a>
 
 # 简体中文 · 归根
@@ -85,6 +136,10 @@ Battery-side power is estimated from the phone's voltage and net battery current
 **平时守住充电区间，出门临时多充，事后还能核对。** 归根把充电控制、出发计划和电池诊断放进同一个 Android App：兼容的 Root 手机用 ACC 版，原厂系统可用 Shizuku 版监测，支持控制的设备再开启对应方式。
 
 [返回英文](#en) · [发布说明、源码包与校验值](https://github.com/RC-9246/rootward/releases/tag/v2.2.2) · [反馈机型兼容性](https://github.com/RC-9246/rootward/issues)
+
+**快速导航：** [为什么选归根](#why-zh) · [下载与选版](#download-zh) · [充电过程示意](#flow-zh) · [竞品对照](#compare-zh) · [常见问题](#faq-zh) · [反馈机型](#report-zh)
+
+<a id="why-zh"></a>
 
 ## 为什么选归根？
 
@@ -99,6 +154,8 @@ Battery-side power is estimated from the phone's voltage and net battery current
 
 **归根的优势是把控制和验证放在一起：**按设备能力选路径，临时补电不破坏日常规则，执行完还能核对效果。真正能否停充仍取决于机型、固件和所用路径。[看完整竞品对照 ↓](#compare-zh)
 
+<a id="download-zh"></a>
+
 ## 下载与选版
 
 | 版本 | 安装条件 | 什么情况下能真正停充？ |
@@ -107,6 +164,20 @@ Battery-side power is estimated from the phone's voltage and net battery current
 | **[Shizuku 1.8.4 APK](https://github.com/RC-9246/rootward/releases/download/v2.2.2/Rootward-Shizuku-1.8.4.apk)** | **Android 7.0+**（API 24）；无需 Root，Shizuku 可选 | 视机型和模式而定：兼容的可写内核接口、受支持的原厂保护设置，或已配置的 Home Assistant／Shelly 专用插座。没有可用执行路径时，**只能监测和提醒，不会切断充电**。 |
 
 两版目标系统均为 Android 17，包名独立，可并存，但不建议让多个控制器同时管理同一路充电。当前应用界面为简体中文。
+
+<a id="flow-zh"></a>
+
+## 看一次完整充电过程
+
+```mermaid
+flowchart LR
+  A["向 75% 充电"] --> B["达到 75%：停充"]
+  B --> C["回落到 60% 后重插：仍继续等待"]
+  C --> D["降到 50% 或以下：保护条件允许时复充"]
+  D --> A
+```
+
+*这是工作流程示意，不是实机采样。* 示例假定已开启兼容的执行路径，日常区间设为 50–75%。如果重插时**本轮还未到过 75%**，则继续充向上限，不必先等到 50%。仅提醒模式会按规则提示，但不会切断供电。
 
 ## 两版功能对照
 
@@ -146,7 +217,7 @@ Battery-side power is estimated from the phone's voltage and net battery current
 
 ## 快速开始
 
-1. 从发布页下载对应的**签名 APK**。同页提供匹配的源码包和 `SHA256SUMS`；两版沿用各自原签名，可分别覆盖旧版。
+1. 从发布页下载对应的**签名 APK**。同页提供匹配的源码包和 [SHA256SUMS](https://github.com/RC-9246/rootward/releases/download/v2.2.2/SHA256SUMS)；两版沿用各自原签名，可分别覆盖旧版。
 2. **ACC 版：**授权 Root。已安装并运行 ACC 的设备，先点刷新读取配置；没有 ACC 的设备，从「充电控制 → 内置 ACC 模块 → 导出模块 ZIP」导出原版模块，再通过 Magisk 安装。其他 Root 方案仍须满足 [ACC 的权限、BusyBox 和守护进程要求](https://github.com/VR-25/acc/blob/v2023.10.16/README.md#requirements)。
 3. **Shizuku 版：**先开记录与提醒。若需要驱动或插座执行，按[使用指南](shizuku/README.md)确认路径，再观察充电状态。不要仅凭系统版本判断能否停充。
 
@@ -157,6 +228,37 @@ Battery-side power is estimated from the phone's voltage and net battery current
 电池端功率用手机报告的电压与电池净电流估算，不是充电器输入功率。容量需要有效的电荷计数，只用于同一设备的趋势参考。缺测不填零。
 
 [养护功能与实测范围](docs/care-extensions.md) · [离线 CSV 会话查看器](shizuku/tools/session-viewer.html) · [Shizuku 版构建文档](shizuku/README.md)
+
+<a id="faq-zh"></a>
+
+## 常见问题
+
+<details>
+<summary><strong>我的手机不 Root，归根能真的停充吗？</strong></summary>
+
+可以先装 Shizuku 版使用监测和提醒。是否能真正控制取决于是否支持原厂设置、可写驱动或独占的兼容插座。测试驱动前先做只读兼容检查。Android 版本够新、Shizuku 授权成功、原厂设置读回成功，都不等于电池已经停充。
+
+</details>
+
+<details>
+<summary><strong>我在上限以下重插，为什么又开始充了？</strong></summary>
+
+上下限对应的是一个充电周期，不是区间内任何时候都禁止充电。本轮从未碰到上限，就可以继续向上限充；如果已到过上限，核对保存的阶段、执行路径当时是否可用，以及稍后的电池读数。USB 重新协商时的短暂状态变化不等于持续充电。也检查是否有另一个 App 或原厂功能在设不同的阈值。
+
+</details>
+
+<details>
+<summary><strong>能看出充电器或线材哪一个更快吗？</strong></summary>
+
+挑电量、温度和亮灭屏条件接近的两段记录再比。归根能比较匹配样本，但电池端净电流还受到手机自身负载影响。要看充电器输出，用独立 USB 表；要看墙端输入，用计量插座或功率计。
+
+</details>
+
+<a id="report-zh"></a>
+
+## 欢迎提交机型实测
+
+提交 [兼容性反馈](https://github.com/RC-9246/rootward/issues/new) 时，请注明 **机型、ROM／Android 具体版本、归根版本、所用控制路径**。说明上下限、重插前是否到过上限、预期和实际表现。可以附一张脱敏截图或短日志，尽量同时保留策略、回执和实际状态。请删除设备标识、插座地址和访问凭据。
 
 ## Build · 构建与上游
 

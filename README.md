@@ -1,14 +1,27 @@
 <a id="en"></a>
 
-# Rootward · 归根
-
-<img src="docs/readme/rootward-icon.svg" alt="Rootward app icon" width="52" height="52">
-
-**Android battery care with daily charge ranges, one-time trip top-ups, and charging history you can check.**
-
-Choose ACC for a compatible rooted phone or Shizuku for stock Android. Basic monitoring and reminders do not require Shizuku.
-
-[简体中文 ↓](#zh-cn) · [Release notes, source archives and checksums](https://github.com/RC-9246/rootward/releases/tag/v2.3) · [Report device compatibility](https://github.com/RC-9246/rootward/issues)
+<h1 align="center">
+  <img src="docs/readme/rootward-icon.svg" alt="Rootward app icon" width="52" height="52"> Rootward · 归根
+</h1>
+<p align="center">
+  <sub>Set a daily charge range, top up for a trip, and check what actually happened.</sub>
+</p>
+<hr>
+<p align="center">
+  Rootward is an Android battery care app with charge scheduling, battery diagnostics, and charging history. Basic monitoring and reminders do not require Shizuku. Stopping charge requires a supported device or outlet.
+</p>
+<p align="center">
+  <b>ACC</b> · Android 6.0+ (root for control) &nbsp;|&nbsp; <b>Shizuku</b> · Android 7.0+ (monitor without root)
+</p>
+<p align="center">
+  <a href="https://github.com/RC-9246/rootward/releases/download/v2.3/Rootward-2.3.apk">Download ACC 2.3</a> ·
+  <a href="https://github.com/RC-9246/rootward/releases/download/v2.3/Rootward-Shizuku-1.9.apk">Download Shizuku 1.9</a> ·
+  <a href="https://github.com/RC-9246/rootward/releases/tag/v2.3">Release notes and source</a> ·
+  <a href="https://github.com/RC-9246/rootward/releases/download/v2.3/SHA256SUMS">SHA-256</a>
+</p>
+<p align="center">
+  <strong>English</strong> · <a href="#zh-cn">简体中文</a>
+</p>
 
 **Jump to:** [Why Rootward?](#why-en) · [Download](#download-en) · [Find your setup](#start-en) · [Battery health](#health-en) · [Charge-cycle diagram](#flow-en) · [Comparisons](#compare-en) · [First-run verification](#verify-en) · [FAQ](#faq-en) · [Report a device](#report-en)
 
@@ -177,15 +190,28 @@ A useful [compatibility report](https://github.com/RC-9246/rootward/issues/new) 
 
 <a id="zh-cn"></a>
 
-# 简体中文 · 归根
-
-<img src="docs/readme/rootward-icon.svg" alt="归根 App 图标" width="52" height="52">
-
-**按日常区间充电，出门临时补电，事后用记录核对。**
-
-兼容的 Root 设备可用 ACC 版，原厂系统可用 Shizuku 版。基础监测和提醒不需要 Shizuku 授权。
-
-[返回英文](#en) · [发布说明、源码包与校验值](https://github.com/RC-9246/rootward/releases/tag/v2.3) · [反馈机型兼容性](https://github.com/RC-9246/rootward/issues)
+<h1 align="center">
+  <img src="docs/readme/rootward-icon.svg" alt="归根 App 图标" width="52" height="52"> 归根 · Rootward
+</h1>
+<p align="center">
+  <sub>按日常区间充电，出门临时补电，事后用记录核对。</sub>
+</p>
+<hr>
+<p align="center">
+  归根是一款 Android 电池养护应用，提供充电策略、电池诊断与充电记录。基础监测和提醒无需 Shizuku 授权；能否实际停充取决于设备或插座兼容性。
+</p>
+<p align="center">
+  <b>ACC</b> · Android 6.0+（控充需 Root） &nbsp;|&nbsp; <b>Shizuku</b> · Android 7.0+（可免 Root 监测）
+</p>
+<p align="center">
+  <a href="https://github.com/RC-9246/rootward/releases/download/v2.3/Rootward-2.3.apk">下载 ACC 2.3</a> ·
+  <a href="https://github.com/RC-9246/rootward/releases/download/v2.3/Rootward-Shizuku-1.9.apk">下载 Shizuku 1.9</a> ·
+  <a href="https://github.com/RC-9246/rootward/releases/tag/v2.3">发行说明与源码</a> ·
+  <a href="https://github.com/RC-9246/rootward/releases/download/v2.3/SHA256SUMS">SHA-256</a>
+</p>
+<p align="center">
+  <a href="#en">English</a> · <strong>简体中文</strong>
+</p>
 
 **快速导航：** [为什么选归根](#why-zh) · [下载与选版](#download-zh) · [按场景选](#start-zh) · [电池健康详情](#health-zh) · [充电过程示意](#flow-zh) · [竞品对照](#compare-zh) · [首次试用](#verify-zh) · [常见问题](#faq-zh) · [反馈机型](#report-zh)
 

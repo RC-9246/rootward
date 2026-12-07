@@ -52,11 +52,31 @@ test_acc() {
       echo restart >> "$fixture/restarts"
       if cmp -s "$plugin" "$old"; then return 0; fi
       [ ! -f "$fixture/fail-upgrade" ] || return 1
-      echo "$$" > "$dir/loaded-v5-pid"; chmod 600 "$dir/loaded-v5-pid";;
+      echo "$$" > "$dir/loaded-v6-pid"; chmod 600 "$dir/loaded-v6-pid";;
     *) return 2;;
   esac
 }
 daemon_code=0
+if [ "$old_stamp" = loaded-v5-pid ]; then
+  # The installed 2.1–2.3 plugin can already own a time-bounded trip. A
+  # plugin-only upgrade must retain the request, its clock and the hold.
+  record="$dir/trip.test05"
+  now=$(date +%s); read -r up _ < /proc/uptime; up=${up%%.*}
+  boot=$(cat /proc/sys/kernel/random/boot_id)
+  (umask 077; mkdir -m 700 "$record"
+    echo "$now $((now + 1800)) 50 75 90 1" > "$record/request"
+    echo "$boot $up $now $((up + 1800))" > "$record/clock")
+  (. "$commands/snapshot") | grep -qx '@trip_target=90'
+  cp "$record/request" "$fixture/request-before"
+  cp "$record/clock" "$fixture/clock-before"
+  (. "$commands/enable")
+  cmp "$fixture/request-before" "$record/request"; cmp "$fixture/clock-before" "$record/clock"
+  [ -f "$dir/holding" ] && [ -f "$dir/loaded-v6-pid" ]
+  (. "$commands/snapshot") | grep -qx '@hold_loaded=true'
+  (. "$commands/snapshot") | grep -qx '@trip_target=90'
+  (. "$commands/cancelTrip")
+  cp "$old" "$plugin"; rm -f "$dir/loaded-v6-pid"
+fi
 # v1.9 could have a pending ordinary one-shot or ordinary schedule. Reading or
 # attempting a failed upgrade must not consume either kind of authorization.
 if [ "$old_stamp" = loaded-v3-pid ]; then
@@ -73,7 +93,7 @@ if [ "$old_stamp" = loaded-v3-pid ]; then
   [ -f "$marker" ] && [ "$(cat "$dir/resume-once")" = 75 ] && [ -f "$dir/holding" ]
   (. "$commands/cancel"); (. "$commands/cancelSchedule")
   # Restore the published baseline to exercise the later successful migration.
-  cp "$old" "$plugin"; rm -f "$dir/loaded-v5-pid"
+  cp "$old" "$plugin"; rm -f "$dir/loaded-v6-pid"
 fi
 # No writes or migration on plain reads, and reject a tampered plugin.
 (. "$commands/snapshot") | grep -qx '@hold_loaded=true'

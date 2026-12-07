@@ -209,6 +209,39 @@ rootward_loaded=false
 rootward_strict=false
 rootward_waiting=false
 
+# On the OnePlus switch, removing USB power clears the driver's disable vote.
+# Its battery status/current may still look idle on reconnect, or may keep
+# reporting Charging briefly after a successful stop. Only handle the exact
+# switch the owner pinned in ACC and use the same hold/override decision as ACC.
+rootward_oneplus_hold() {
+  $rootward_strict && $rootward_waiting && [ "$config" = "$dataDir/config.txt" ] &&
+    [ "${chargingSwitch[*]-}" = 'battery/op_disable_charge 0 1 --' ] &&
+    [ -f "$rootward_dir/enabled" ] && [ -f "$rootward_dir/holding" ] && _ge_pause_cap
+}
+
+rootward_stop_oneplus() {
+  local gate
+  # ACC's generic switch discovery can flip a switch back on when the battery
+  # status lags. This switch has a binary readback. Retry a missed stop on the
+  # next poll and leave normal current/status reporting independent of the vote.
+  if (flip_sw off) && IFS= read -r gate 2>/dev/null < battery/op_disable_charge && [ "$gate" = 1 ]; then
+    chDisabledByAcc=true
+    (set +eux; eval '${runCmdOnPause-}') || :
+  fi
+  return 0
+}
+
+if command -v disable_charging >/dev/null 2>&1 && command -v flip_sw >/dev/null 2>&1; then
+  rootward_copy disable_charging rootward_original_disable || return 0
+  disable_charging() {
+    if [ "$#" = 0 ] && rootward_oneplus_hold; then
+      rootward_stop_oneplus
+    else
+      rootward_original_disable "$@"
+    fi
+  }
+fi
+
 # Return 0 to allow a temporary capacity override, 1 for the regular phase,
 # or 2 to pause while an active authorization lacks a safe sensor sample.
 # Alarm authorization is renewed by the Android observer. Expire rapidly if the app
@@ -314,7 +347,7 @@ rootward_refresh() {
       "$TMPDIR"/*) ;;
       *) if $rootward_loaded; then
            rootward_trip_clear "$rootward_dir"/trip.* || :
-           rm -f "$rootward_dir/loaded-v5-pid"
+           rm -f "$rootward_dir/loaded-v6-pid"
            rootward_loaded=false
          fi;;
     esac
@@ -324,8 +357,8 @@ rootward_refresh() {
   if ! $rootward_loaded; then
     [ "$(stat -c '%u:%g:%a' "$rootward_dir")" = '0:0:700' ] || return 0
     # Publish inside the root-owned directory rather than ACC's shared tmpfs.
-    (umask 077; printf '%s\n' "$$" > "$rootward_dir/loaded-v5-pid.new" &&
-      mv -f "$rootward_dir/loaded-v5-pid.new" "$rootward_dir/loaded-v5-pid") || return 0
+    (umask 077; printf '%s\n' "$$" > "$rootward_dir/loaded-v6-pid.new" &&
+      mv -f "$rootward_dir/loaded-v6-pid.new" "$rootward_dir/loaded-v6-pid") || return 0
     rootward_loaded=true
   fi
 
@@ -443,6 +476,10 @@ src_cfg() {
   # is_charging calls set_dp -> src_cfg on every poll, including unplugged
   # samples and when ACC's temperature check short-circuits the upper predicate.
   rootward_refresh
+  local gate
+  if rootward_oneplus_hold && IFS= read -r gate 2>/dev/null < battery/op_disable_charge && [ "$gate" = 0 ]; then
+    rootward_stop_oneplus
+  fi
   rootward_observe
 }
 

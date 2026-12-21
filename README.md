@@ -396,4 +396,10 @@ The script builds and verifies `build/Rootward.apk`. Preserve the existing signi
 
 ACC 版构建依赖 Bash、JDK 17、Android SDK Platform 37.2、Build Tools 37.0.0、`zip` 和 `openssl`。设置 `ANDROID_HOME` 后在仓库根目录运行上面的命令。构建输出为 `build/Rootward.apk`；覆盖更新需沿用原签名，请勿提交密钥库或口令。
 
+## License / 许可证
+
+[MITNC-1.0](LICENSE) covers RC-9246’s original Rootward code and documentation. ACC, Shizuku, AndroidX and the desugaring libraries retain their upstream terms. See the [Shizuku and AndroidX notices](shizuku/app/src/main/res/raw/) and [OpenJDK and R8 licenses](shizuku/desugar-licenses/).
+
+[MITNC-1.0](LICENSE) 适用于 RC-9246 原创的 Rootward 代码与文档。ACC、Shizuku、AndroidX 和脱糖库继续适用各自的上游许可证。
+
 The ACC APK includes the original **VR25 ACC v2023.10.16** ZIP, distributed under GNU GPL v3 or later with original notices and sources. ACC 版内置上游原版模块，保留原署名、源码及许可证。 [Upstream release · 上游发行包](https://github.com/VR-25/acc/releases/tag/v2023.10.16) · [Source and license · 源码与许可证](https://github.com/VR-25/acc/tree/v2023.10.16)

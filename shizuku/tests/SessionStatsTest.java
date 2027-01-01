@@ -28,6 +28,10 @@ public class SessionStatsTest {
     stats.interval(d, sample(5, 41001+UsageWindow.MAX_GAP, 59, 0, 4100, 1));
     check(stats.duration == 50000, "ID holes, reverse time and timeouts excluded");
     SessionStats empty = new SessionSeries.Span(unknown).stats;
+    SessionStats correction = new SessionStats();
+    correction.interval(a, sample(2, 61000, 97, 100000, 4100, 1));
+    check(correction.duration == 60000 && correction.interactive.duration == 0,
+        "a gauge reset cannot be interpreted as a screen-on rate");
     check(empty.duration == 0 && empty.range().equals("未上报") && empty.current().equals("无有效区间"), "single missing record");
     System.out.println("Session comparison: weighted signed power/current, thermal and level coverage, interactive bins, missing and discontinuous inputs passed");
   }

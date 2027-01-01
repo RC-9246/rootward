@@ -39,7 +39,7 @@ restore_rate() {
 }
 do_tool() {
   local action=$1 arg=${2:-0} extra=${3:-0} previous rate actual old token trace pid freezer hierarchy
-  local saved_pid saved_group beat_pid beat_up beat_wall beat_level
+  local saved_pid saved_group beat_pid beat_up beat_wall beat_level resume lease
   case "$action" in
     status|recover)
       frozen_group
@@ -67,6 +67,8 @@ do_tool() {
         elif legacy_plugin; then echo plugin=previous; fi
         run_file && echo recording=true
         if reg "$dir/cold"; then cat "$dir/cold" | sed 's/^/cold=/'; fi
+        resume=$("$acc" -sp '^resume_temp=' | sed -n 's/^resume_temp=//p'); resume=${resume%r}
+        number "$resume" && echo "resume_temp=$resume"
         reg "$dir/cold-held" && echo cold_hold=true
       fi
       rate_supported && echo current_sensor=true
@@ -81,10 +83,19 @@ do_tool() {
         cycle-stop) if run_file; then rm -f "$dir/recording" "$trace"; fi;;
         *) valid_plugin && loaded && reg "$dir/enabled" || fail_tool '请先载入新版巡航插件。'
            if [ "$action" = cold ]; then
-             if [ "$arg" = 0 ] && [ "$extra" = 0 ]; then rm -f "$dir/cold" "$dir/cold-held"; return; fi
+             if [ "$arg" = 0 ] && [ "$extra" = 0 ]; then
+               rm -f "$dir/cold" "$dir/cold-held" && ! has "$dir/cold" && ! has "$dir/cold-held" ||
+                 fail_tool '未确认移除低温保护设置。'
+               return 0
+             fi
              number "$arg" && number "$extra" && [ "$arg" -ge 0 ] && [ "$arg" -lt "$extra" ] && [ "$extra" -le 25 ] ||
                 fail_tool '恢复线应高于暂停线且不超过 25°C。'
-             t=$(mktemp "$dir/.cold.XXXXXX") && echo "$arg $extra" > "$t" && mv -f "$t" "$dir/cold" || fail_tool '保存失败。'
+             resume=$("$acc" -sp '^resume_temp=' | sed -n 's/^resume_temp=//p'); resume=${resume%r}
+             number "$resume" && [ "$extra" -le "$resume" ] ||
+               fail_tool '回温线不能高于 ACC 恢复温度，请核对温控设置。'
+             if has "$dir/cold"; then reg "$dir/cold" || fail_tool '低温设置文件异常。'; fi
+             t=$(mktemp "$dir/.cold.XXXXXX") && echo "$arg $extra" > "$t" && mv -f "$t" "$dir/cold" &&
+               reg "$dir/cold" && [ "$(cat "$dir/cold")" = "$arg $extra" ] || fail_tool '未确认低温设置。'
            else
              if ! run_file; then
                trace=$(mktemp "$dir/run.XXXXXX") && echo "${trace##*/}" > "$dir/.recording" &&
@@ -93,17 +104,28 @@ do_tool() {
            fi;;
       esac;;
     alarm-clear)
-      private_dir && rm -f "$dir/alarm-lease" || :;;
+      private_dir || fail_tool '无法核对巡航目录，尚未确认撤销。'
+      if has "$dir/alarm-lease"; then
+        reg "$dir/alarm-lease" && rm -f "$dir/alarm-lease" && ! has "$dir/alarm-lease" ||
+          fail_tool '未确认闹钟授权已撤销。'
+      fi
+      echo alarm=cleared;;
     alarm)
       private_dir && valid_plugin && loaded && reg "$dir/enabled" || fail_tool '新版巡航未运行。'
-      now=$(date +%s); read -r up _ < /proc/uptime; up=${up%%.*}
+      now=$(date +%s) && number "$now" && read -r up _ < /proc/uptime ||
+        fail_tool '无法核实闹钟时限。'
+      up=${up%%.*}; number "$up" || fail_tool '无法核实启动时间。'
       number "$arg" && [ "$arg" -gt "$now" ] && [ "$((arg-now))" -le 21600 ] || fail_tool '闹钟窗口已过期。'
       eval_bounds=$("$acc" -sp '^(resume_capacity|pause_capacity)=')
       lo=$(echo "$eval_bounds" | sed -n 's/^resume_capacity=//p'); hi=$(echo "$eval_bounds" | sed -n 's/^pause_capacity=//p')
       number "$lo" && number "$hi" && number "$extra" && [ "$lo" -lt "$hi" ] && [ "$extra" -ge "$hi" ] && [ "$extra" -le 100 ] || fail_tool '目标与当前巡航区间不兼容。'
-      boot=$(cat /proc/sys/kernel/random/boot_id) || fail_tool '缺少启动周期信息。'
-      t=$(mktemp "$dir/.alarm.XXXXXX") && echo "$arg $extra $lo $hi $boot $now $up" > "$t" &&
-        mv -f "$t" "$dir/alarm-lease" || fail_tool '无法更新闹钟授权。';;
+      boot=$(cat /proc/sys/kernel/random/boot_id) && [ -n "$boot" ] || fail_tool '缺少启动周期信息。'
+      if has "$dir/alarm-lease"; then reg "$dir/alarm-lease" || fail_tool '授权记录异常。'; fi
+      lease="$arg $extra $lo $hi $boot $now $up"
+      t=$(mktemp "$dir/.alarm.XXXXXX") && echo "$lease" > "$t" &&
+        mv -f "$t" "$dir/alarm-lease" && reg "$dir/alarm-lease" && [ "$(cat "$dir/alarm-lease")" = "$lease" ] ||
+        fail_tool '未确认更新闹钟授权。'
+      echo alarm=recorded;;
     slow|undo)
       check_version; control_dir
       "$acc" -D >/dev/null 2>&1 || fail_tool '请先启动 ACC。'

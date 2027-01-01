@@ -1,7 +1,7 @@
 #!/system/bin/sh
 # Supply the signed tool script and ManualCommands' freezer-runtime. Run as root on a test emulator.
 set -eu
-fixture=$(mktemp -d /data/local/tmp/rootward-tools.XXXXXX)
+fixture=$(mktemp -d "${TMPDIR:-/data/local/tmp}/rootward-tools.XXXXXX")
 trap 'rm -rf "$fixture"' EXIT
 base=$fixture/data
 dir=$base/rootward-hold
@@ -81,3 +81,43 @@ yes_ test "$(run status | sed -n 's/^hierarchy=//p')" = v2; no_ run recover
 echo 'Uid: 10000' > "$fixture/proc/101/status"
 yes_ test "$(run status | sed -n 's/^freezer=//p')" = unknown; no_ run recover
 echo 'PASS current limits, readback, rollback, external change, frozen identity and isolated recovery'
+
+# Verify the application-facing acknowledgements against the actual tool logic.
+# All state, inputs and target files, including the alarm clock, are synthetic.
+mkdir -p "$fixture/proc/sys/kernel/random"
+echo '1000.00 300.00' > "$fixture/proc/uptime"
+echo '12345678-abcd-1234-abcd-1234567890ab' > "$fixture/proc/sys/kernel/random/boot_id"
+touch "$dir/enabled"
+private_dir() { [ ! -f "$fixture/no-access" ]; }
+valid_plugin() { return 0; }
+loaded() { return 0; }
+fixture_acc() {
+    [ "$1" = -sp ] || return 2
+    printf 'resume_capacity=50\npause_capacity=75\nresume_temp=%s\n' "$(command cat "$fixture/resume")"
+}
+echo 8 > "$fixture/resume"
+yes_ run cold 5 8
+yes_ test "$(command cat "$dir/cold")" = '5 8'
+no_ run cold 5 9
+echo bogus > "$fixture/resume"; no_ run cold 4 7
+yes_ test "$(command cat "$dir/cold")" = '5 8'
+yes_ run cold 0 0; no_ test -e "$dir/cold"
+end=$(($(date +%s)+1200))
+no_ run alarm "$end" 71
+yes_ test "$(run alarm "$end" 90)" = alarm=recorded
+yes_ test -f "$dir/alarm-lease"
+touch "$fixture/no-access"
+no_ run alarm-clear
+rm "$fixture/no-access"
+# A failed deletion and a command claiming success without removing the
+# lease must both leave its cancellation unconfirmed.
+(rm() { return 1; }; no_ run alarm-clear)
+(rm() { return 0; }; no_ run alarm-clear)
+yes_ test -f "$dir/alarm-lease"
+yes_ test "$(run alarm-clear)" = alarm=cleared
+no_ test -e "$dir/alarm-lease"
+yes_ test "$(run alarm-clear)" = alarm=cleared
+mkdir "$dir/alarm-lease"
+no_ run alarm "$end" 90
+no_ run alarm-clear
+echo 'PASS cold/hot overlap, alarm readback, inaccessible directory, failed removal and idempotent cancellation'

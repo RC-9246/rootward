@@ -10,6 +10,7 @@ import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.RemoteException;
+import io.github.rootleaf.ui.CareLanguage;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
@@ -42,7 +43,7 @@ final class ShellLink {
       () -> {
         if (binding && !closed) {
           release();
-          message = "驱动服务启动超时，可重试。";
+          message = text("驱动服务启动超时，可重试。", "Driver service timed out. Try again.");
           refresh();
         }
       };
@@ -60,7 +61,7 @@ final class ShellLink {
           if (res == PackageManager.PERMISSION_GRANTED) start();
           else {
             release();
-            message = "授权已拒绝，可到 Shizuku 的授权应用管理中修改。";
+            message = text("授权已拒绝，可到 Shizuku 的授权应用管理中修改。", "Permission denied. Check Authorized apps in Shizuku.");
             refresh();
           }
         }
@@ -112,23 +113,28 @@ final class ShellLink {
     return !closed
         && !busy
         && !prefs.getBoolean("cruise", false)
+        && !observedBattery.isEmpty()
         && (state == ChargeBehaviour.AUTO || state == ChargeBehaviour.INHIBITED);
   }
 
-  private static String describe(int state) {
+  private String text(String zh, String en) {
+    return CareLanguage.text(context, zh, en);
+  }
+
+  private String describe(int state) {
     switch (state) {
       case ChargeBehaviour.AUTO:
-        return "驱动为系统自动充电（auto）。";
+        return text("驱动为系统自动充电（auto）。", "The driver reports automatic charging (auto).");
       case ChargeBehaviour.INHIBITED:
-        return "驱动已暂停充电（inhibit-charge）。";
+        return text("驱动已暂停充电（inhibit-charge）。", "The driver reports charging paused (inhibit-charge).");
       case ChargeBehaviour.DENIED:
-        return "ADB shell 无权读写标准充电模式。";
+        return text("ADB shell 无权读写标准充电模式。", "ADB shell lacks access to the standard charging mode.");
       case ChargeBehaviour.EXTERNAL:
-        return "驱动已选择其他模式，保留当前设置。";
+        return text("驱动已选择其他模式，保留当前设置。", "The driver reports a different mode. Current settings are retained.");
       case ChargeBehaviour.UNCONFIRMED:
-        return "驱动结果未确认，请刷新后核对当前模式。";
+        return text("驱动结果未确认，请刷新后核对当前模式。", "Driver state unconfirmed. Refresh to check the mode.");
       default:
-        return "未发现可控的标准充电模式，可使用记录与提醒。";
+        return text("未发现可控的标准充电模式，可使用记录与提醒。", "No supported driver control found. Recording and alerts are available.");
     }
   }
 
@@ -137,35 +143,35 @@ final class ShellLink {
     try {
       if (!Shizuku.pingBinder()) {
         release();
-        view.show("在 Shizuku 中通过无线调试或已配对电脑启动服务。系统电池读数与提醒可独立使用。", "检查连接", true);
+        view.show(text("在 Shizuku 中通过无线调试或已配对电脑启动服务。系统电池读数与提醒可独立使用。", "Start Shizuku with wireless debugging or a paired computer. Android readings and alerts work independently."), text("检查连接", "Check connection"), true);
         return;
       }
       if (server != null && Shizuku.getBinder() != server) release();
       if (Shizuku.getVersion() < 11) {
         release();
-        view.show("需要支持授权请求和用户服务的 Shizuku。请更新管理器。", "检查连接", true);
+        view.show(text("需要支持授权请求和用户服务的 Shizuku。请更新管理器。", "Update Shizuku to a version that supports permission requests and UserService."), text("检查连接", "Check connection"), true);
         return;
       }
       if (!ObserverApp.shellPermission()) {
         if (server != null) release();
-        view.show(message != null ? message : "授权后可读取驱动与 USB 测点，检查此机型是否支持充电控制。", "授权并读取驱动", true);
+        view.show(message != null ? message : text("授权后可读取驱动与 USB 测点，检查此机型是否支持充电控制。", "Grant access to read driver and USB data and check charging control support."), text("授权并读取驱动", "Grant access and read driver"), true);
         return;
       }
       if (Shizuku.getUid() != 2000) {
         release();
-        view.show("请以无线调试或电脑 ADB 方式启动 Shizuku，以获得 ADB shell 身份。", "检查连接", true);
+        view.show(text("请以无线调试或电脑 ADB 方式启动 Shizuku，以获得 ADB shell 身份。", "Start Shizuku via wireless debugging or ADB on a computer to use the shell identity."), text("检查连接", "Check connection"), true);
         return;
       }
       if (reader != null && !reader.asBinder().pingBinder()) {
         release();
-        message = "驱动服务已断开，请重新读取。";
+        message = text("驱动服务已断开，请重新读取。", "Driver service disconnected. Refresh to reconnect.");
       }
-      String detail = message != null ? message : binding ? "正在连接驱动服务…" : "已获 shell 授权，可读取驱动。";
+      String detail = message != null ? message : binding ? text("正在连接驱动服务…", "Connecting to the driver service…") : text("已获 shell 授权，可读取驱动。", "Shell access granted. Ready to read the driver.");
       if (report != null) detail += "\n" + report;
-      view.show(detail, "刷新驱动读数", !binding && !busy);
+      view.show(detail, text("刷新驱动读数", "Refresh driver readings"), !binding && !busy);
     } catch (RuntimeException e) {
       release();
-      view.show("Shizuku 暂不可用，请检查服务后重试。", "检查连接", true);
+      view.show(text("Shizuku 暂不可用，请检查服务后重试。", "Shizuku is unavailable. Check the service and try again."), text("检查连接", "Check connection"), true);
     }
   }
 
@@ -183,7 +189,7 @@ final class ShellLink {
       start();
     } catch (RuntimeException e) {
       release();
-      message = "无法请求 Shizuku 服务。";
+      message = text("无法请求 Shizuku 服务。", "Could not request the Shizuku service.");
       refresh();
     }
   }
@@ -231,7 +237,7 @@ final class ShellLink {
       refresh();
     } catch (RuntimeException e) {
       release();
-      message = "驱动服务启动失败，请确认授权并重试。";
+      message = text("驱动服务启动失败，请确认授权并重试。", "Could not start the driver service. Check permissions and retry.");
       refresh();
     }
   }
@@ -239,7 +245,7 @@ final class ShellLink {
   private void disconnected(ServiceConnection old) {
     if (closed || connection != old) return;
     release();
-    message = "驱动服务已断开，请重新读取。";
+    message = text("驱动服务已断开，请重新读取。", "Driver service disconnected. Refresh to reconnect.");
     refresh();
   }
 
@@ -254,7 +260,7 @@ final class ShellLink {
   private void readUsage(boolean night, Consumer<String> callback) {
     if (closed) return;
     if (busy || waitingForUsage != null) {
-      callback.accept("另一项诊断正在进行，请稍后重试。");
+      callback.accept(text("另一项诊断正在进行，请稍后重试。", "Diagnostics are in progress. Try again shortly."));
       return;
     }
     final IBinder gateway = server;
@@ -266,14 +272,14 @@ final class ShellLink {
           if (binding) {
             waitingForUsage = connected -> {
               if (connected) readUsage(night, callback);
-              else callback.accept("Shizuku 连接失败或超时，请检查服务后重试。");
+              else callback.accept(text("Shizuku 连接失败或超时，请检查服务后重试。", "Could not connect to Shizuku. Check the service and retry."));
             };
             return;
           }
         }
       } catch (RuntimeException ignored) {
       }
-      callback.accept("请先用 ADB 模式启动 Shizuku，并在上方的驱动诊断中授权。");
+      callback.accept(text("请先用 ADB 模式启动 Shizuku，并在上方的驱动诊断中授权。", "Start Shizuku in ADB mode and grant access in Driver diagnostics."));
       return;
     }
     final int generation = session;
@@ -281,7 +287,7 @@ final class ShellLink {
     refresh();
     worker.execute(
         () -> {
-          String report = "Shizuku 连接已断开，请重新读取。";
+          String report = text("Shizuku 连接已断开，请重新读取。", "Shizuku disconnected. Refresh and try again.");
           try {
             if (generation == session && live(gateway, target)) {
               report = night ? target.nightWakeStats() : target.appBatteryUsage();
@@ -297,7 +303,7 @@ final class ShellLink {
                   refresh();
                 }
                 callback.accept(
-                    generation == session && live(gateway, target) ? answer : "Shizuku 连接已变更，请重试。");
+                    generation == session && live(gateway, target) ? answer : text("Shizuku 连接已变更，请重试。", "Shizuku session changed. Try again."));
               });
         });
   }
@@ -398,30 +404,42 @@ final class ShellLink {
     final String expectedBattery = observedBattery;
     busy = true;
     observed = ChargeBehaviour.UNAVAILABLE;
-    message = action == ChargeBehaviour.PROBE ? "正在读取驱动…" : "正在核对驱动并回读操作结果…";
+    message = action == ChargeBehaviour.PROBE ? text("正在读取驱动…", "Reading the driver…") : text("正在核对驱动并回读操作结果…", "Checking the driver and verifying the result…");
     refresh();
     worker.execute(
         () -> {
           try {
             if (generation != session || !live(gateway, target)) throw new RemoteException();
             android.os.Bundle snapshot = action == ChargeBehaviour.PROBE ? target.readDiagnostics() : null;
+            if (generation != session || !live(gateway, target)) throw new RemoteException();
             android.os.Bundle readMode = target.chargeMode("", ChargeBehaviour.PROBE);
             String battery = readMode.getString("id", "");
             int result = readMode.getInt("mode", ChargeBehaviour.UNCONFIRMED);
+            if (battery.isEmpty() && (result == ChargeBehaviour.AUTO
+                || result == ChargeBehaviour.INHIBITED || result == ChargeBehaviour.EXTERNAL))
+              result = ChargeBehaviour.UNCONFIRMED;
             String note = null;
             boolean resumed = false;
             if (action != ChargeBehaviour.PROBE) {
-              if (result != expected || !battery.equals(expectedBattery)) {
-                note = "驱动状态已变化，请核对后再操作。";
-              } else if (prefs.getBoolean("cruise", false)) {
-                note = "巡航已接管驱动，请关闭巡航后手动操作。";
+              if (result != expected || battery.isEmpty() || !battery.equals(expectedBattery)) {
+                note = text("驱动状态已变化，请核对后再操作。", "Driver state changed. Review the current reading before continuing.");
               } else {
-                if (generation != session || !live(gateway, target)) throw new RemoteException();
-                // The UserService checks its process UID and reads the node back after each write.
-                if (action == ChargeBehaviour.RESUME && ClimatePlan.coldNow(context)) throw new IllegalStateException("低温保护生效");
-                result =
-                    target.chargeMode(battery, action).getInt("mode", ChargeBehaviour.UNCONFIRMED);
-                resumed = action == ChargeBehaviour.RESUME && result == ChargeBehaviour.AUTO;
+                if (action == ChargeBehaviour.RESUME) {
+                  ResumeGuard guard = ChargeSafety.checkForAction(prefs, Reading.now(context));
+                  if (!guard.canReleaseToSystem()) note = guard.message(CareLanguage.english(context));
+                }
+                if (note == null) {
+                  if (generation != session || !live(gateway, target)) throw new RemoteException();
+                  if (prefs.getBoolean("cruise", false))
+                    note = text("巡航已接管驱动，请关闭巡航后手动操作。", "Automatic control is active. Turn it off before manual changes.");
+                  else {
+                    // The UserService checks its UID and reads back the mode after each write.
+                    android.os.Bundle reply = target.chargeMode(battery, action);
+                    result = reply != null && battery.equals(reply.getString("id", ""))
+                        ? reply.getInt("mode", ChargeBehaviour.UNCONFIRMED) : ChargeBehaviour.UNCONFIRMED;
+                    resumed = action == ChargeBehaviour.RESUME && result == ChargeBehaviour.AUTO;
+                  }
+                }
               }
             }
             final int actual = result;
@@ -453,7 +471,7 @@ final class ShellLink {
                   if (closed || generation != session) return;
                   release();
                   message =
-                      action == ChargeBehaviour.PROBE ? "读取失败，请重新连接。" : "驱动未返回确认，充电模式可能已改变。请重新读取。";
+                      action == ChargeBehaviour.PROBE ? text("读取失败，请重新连接。", "Reading failed. Reconnect and retry.") : text("驱动未返回确认，充电模式可能已改变。请重新读取。", "No driver confirmation. The charging mode may have changed. Read it again.");
                   refresh();
                 });
           }

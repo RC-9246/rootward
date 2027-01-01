@@ -1,5 +1,6 @@
 package io.local.rootward.shizuku;
 
+import io.local.rootward.analysis.TemperatureReading;
 import java.util.ArrayList;
 import java.util.Locale;
 
@@ -26,17 +27,19 @@ final class SessionSeries {
       this.time = time;
       this.segment = segment;
       this.percent = percent >= 0 && percent <= 100 ? percent : UNKNOWN;
-      this.temp = temp;
-      this.current = current;
-      this.plug = plug;
-      this.status = status;
-      this.charge = charge;
-      this.interactive = interactive;
-      this.mv = mv;
+      // Legacy rows can contain the same invalid sentinels already rejected by live sampling.
+      this.temp = TemperatureReading.valid(temp) ? temp : UNKNOWN;
+      this.current = current == Integer.MAX_VALUE ? UNKNOWN : current;
+      this.plug = plug < 0 ? UNKNOWN : plug;
+      this.status = status >= 1 && status <= 5 ? status : UNKNOWN;
+      this.charge = charge >= 0 && charge < Integer.MAX_VALUE ? charge : UNKNOWN;
+      this.interactive = interactive == 0 || interactive == 1 ? interactive : UNKNOWN;
+      this.mv = mv > 0 && mv <= 100_000 ? mv : UNKNOWN;
     }
 
     boolean follows(Sample older) {
-      return id == older.id + 1 && segment == older.segment && plug == older.plug
+      return segment != Long.MIN_VALUE && plug >= 0
+          && id == older.id + 1 && segment == older.segment && plug == older.plug
           && time > older.time && time - older.time <= UsageWindow.MAX_GAP;
     }
 

@@ -99,9 +99,9 @@ rootward_trip_sensors() {
   rw_observed_health=0
   for node in "${source%/*}/health" "${status%/*}/health"; do
     if [ "$bit" = 2 ] && { [ -z "$status" ] || [ "$node" = "${source%/*}/health" ]; }; then break; fi
-    if [ -e "$node" ]; then
+    if [ -e "$node" ] || [ -L "$node" ]; then
       rw_observed_health=$((rw_observed_health|bit))
-      IFS= read -r health < "$node" && [ "$health" = Good ] || good=false
+      IFS= read -r health 2>/dev/null < "$node" && [ "$health" = Good ] || good=false
     fi
     bit=2
   done
@@ -109,12 +109,32 @@ rootward_trip_sensors() {
     rootward_percent "$resume" && rootward_percent "$maximum" && [ "$resume" -gt 0 ] &&
     [ "$maximum" -gt "$resume" ] && [ "$maximum" -le 50 ] || return 1
   case "$sensor" in */temp|*/batt_temp) ;; *) return 1;; esac
-  IFS= read -r heat 2>/dev/null < "$sensor" && rootward_uint "$heat" &&
+  IFS= read -r heat 2>/dev/null < "$sensor" && [ "${#heat}" -le 3 ] && rootward_uint "$heat" &&
     [ "$heat" -gt 0 ] && [ "$heat" -lt "$((maximum*10))" ]
 }
 
 rootward_percent() {
   case "$1" in 0|[1-9]|[1-9][0-9]|100) return 0 ;; *) return 1 ;; esac
+}
+
+# A missing health node is permissible only on a gauge that never exposed one.
+# Remember even a failed reading during preflight or before a daemon restart.
+rootward_checked_sensors() {
+  local state=$1 needed=0 bit marker accepted=true
+  for bit in 1 2; do
+    marker="$state/seen-health-$bit"
+    if [ -e "$marker" ] || [ -L "$marker" ]; then
+      [ -f "$marker" ] && [ ! -L "$marker" ] || return 1
+      needed=$((needed|bit))
+    fi
+  done
+  rootward_trip_sensors "$2" "$3" "$4" "$5" "$6" "$needed" || accepted=false
+  for bit in 1 2; do
+    if [ "$((rw_observed_health & bit))" != 0 ] && [ "$((needed & bit))" = 0 ]; then
+      (umask 077; : > "$state/seen-health-$bit") || return 1
+    fi
+  done
+  $accepted
 }
 
 # ACC sources plug-ins before assigning isAccd and versionCode. Only its daemon
@@ -143,7 +163,7 @@ if command -v _lt_pause_cap >/dev/null 2>&1; then
   rootward_copy _lt_pause_cap rootward_original_below_cap || return 0
   _lt_pause_cap() {
     if $rootward_strict; then
-      rootward_cold && return 1
+      rootward_protected && return 1
       if rootward_trip; then return 0; elif [ "$?" = 2 ]; then return 1; fi
     fi
     rootward_original_below_cap
@@ -158,20 +178,18 @@ if command -v below_abs_lims >/dev/null 2>&1; then
     rootward_cooling_override=false
     rootward_original_below || return 1
     if $rootward_strict; then
-      rootward_cold && return 1
+      rootward_protected && return 1
       if rootward_trip; then rootward_cooling_override=true; return 0; elif [ "$?" = 2 ]; then return 1; fi
-      if $rootward_waiting; then
-        rootward_resume_once || return 1
-        rootward_cooling_override=true
-      fi
+      if $rootward_waiting; then rootward_resume_once || return 1; fi
+      rootward_cooling_override=true
     fi
     return 0
   }
 fi
 
 # Both the stock resume path and pulse cooldown can sleep between deciding
-# and switching on. Recheck edges admitted by a one-shot, schedule or trip. The local edge is
-# inherited by ACC's recursive enable after its ghost-charging wait_plug.
+# and switching on. Recheck ordinary charging too: SOC or limits can change
+# while waiting. The local edge survives ACC's recursive ghost-charge wait.
 rootward_cooling_override=false
 rootward_resuming_override=false
 if command -v enable_charging >/dev/null 2>&1; then
@@ -185,7 +203,7 @@ if command -v enable_charging >/dev/null 2>&1; then
     rootward_resuming_override=false
     if [ -n "$rootward_edge" ]; then
       local allowed=false
-      if src_cfg && temp_ok; then
+      if src_cfg && $rootward_strict && temp_ok; then
         case "$rootward_edge" in
           resume) if _le_resume_cap; then allowed=true; fi ;;
           cooling) if ! _ge_pause_cap; then allowed=true; fi ;;
@@ -199,7 +217,7 @@ if command -v enable_charging >/dev/null 2>&1; then
         return 0
       fi
     fi
-    rootward_cold && return 0
+    rootward_protected && return 0
     rootward_original_enable "$@"
   }
 fi
@@ -312,7 +330,7 @@ rootward_trip() {
 # Each reservation has a unique path. Removing an expired record cannot
 # remove a newer one created concurrently by the app.
 rootward_schedule() {
-  local lo=$1 hi=$2 level=$3 record name at expected_lo expected_hi now temp_value
+  local lo=$1 hi=$2 level=$3 record name at expected_lo expected_hi now
   set -- "$rootward_dir"/plan-*
   [ -f "$1" ] || return 1
   if [ "$#" -ne 1 ]; then rm -f "$@"; return 1; fi
@@ -326,14 +344,36 @@ rootward_schedule() {
       [ "$level" -le "$lo" ] || [ "$level" -ge "$hi" ]; then
     rm -f "$record"; return 1
   fi
-  now=$(date +%s) || return 1
+  # New schedules bind the absolute start to a monotonic clock. A wall-clock
+  # rollback cannot extend a one-hour grant, including after a daemon restart.
+  # On a cold boot only the original absolute window can survive. Empty plans
+  # created by older versions keep their original wall-clock-only semantics.
+  if [ -s "$record" ]; then
+    local issued_boot issued_up issued_wall suffix rw_now rw_boot rw_up elapsed
+    rootward_clock || return 1
+    if ! { IFS=' ' read -r issued_boot issued_up issued_wall suffix < "$record" &&
+        [ -z "$suffix" ] && rootward_boot_id "$issued_boot" &&
+        rootward_uint "$issued_up" && rootward_uint "$issued_wall" &&
+        [ "${#issued_wall}" = 10 ] && [ "$issued_wall" -lt "$at" ] &&
+        [ "$((at-issued_wall))" -le 90000 ] && [ "$rw_now" -ge "$issued_wall" ]; }; then
+      rm -f "$record"; return 1
+    fi
+    now=$rw_now
+    if [ "$rw_boot" = "$issued_boot" ]; then
+      elapsed=$((rw_up-issued_up))
+      if [ "$elapsed" -lt 0 ] || [ "$elapsed" -ge "$((at-issued_wall+3600))" ] ||
+          [ "$now" -lt "$((issued_wall+elapsed-2))" ]; then
+        rm -f "$record"; return 1
+      fi
+    fi
+  else
+    now=$(date +%s) && rootward_uint "$now" || return 1
+  fi
   if [ "$now" -lt "$at" ]; then return 1; fi
   if [ "$((now - at))" -ge 3600 ]; then rm -f "$record"; return 1; fi
-  # ACC can substitute .dummy-temp when an unsupported device lacks a sensor.
-  case "${temp:-}" in */temp|*/batt_temp) ;; *) return 1;; esac
-  IFS= read -r temp_value 2>/dev/null < "$temp" || return 1
-  case "$temp_value" in ''|*[!0-9]*) return 1;; esac
-  [ "$temp_value" -lt "$((${temperature[1]} * 10))" ]
+  # The shared sensor gate covers manual and scheduled grants, including
+  # already-charging, cooldown and post-sleep decisions.
+  return 0
 }
 
 rootward_refresh() {
@@ -347,7 +387,7 @@ rootward_refresh() {
       "$TMPDIR"/*) ;;
       *) if $rootward_loaded; then
            rootward_trip_clear "$rootward_dir"/trip.* || :
-           rm -f "$rootward_dir/loaded-v6-pid"
+           rm -f "$rootward_dir/loaded-v8-pid"
            rootward_loaded=false
          fi;;
     esac
@@ -357,8 +397,8 @@ rootward_refresh() {
   if ! $rootward_loaded; then
     [ "$(stat -c '%u:%g:%a' "$rootward_dir")" = '0:0:700' ] || return 0
     # Publish inside the root-owned directory rather than ACC's shared tmpfs.
-    (umask 077; printf '%s\n' "$$" > "$rootward_dir/loaded-v6-pid.new" &&
-      mv -f "$rootward_dir/loaded-v6-pid.new" "$rootward_dir/loaded-v6-pid") || return 0
+    (umask 077; printf '%s\n' "$$" > "$rootward_dir/loaded-v8-pid.new" &&
+      mv -f "$rootward_dir/loaded-v8-pid.new" "$rootward_dir/loaded-v8-pid") || return 0
     rootward_loaded=true
   fi
 
@@ -376,13 +416,14 @@ rootward_refresh() {
   rootward_strict=true
   offMid=false   # ACC otherwise infers a stop from a mid-band daemon restart.
   [ ! -f "$rootward_dir/holding" ] || rootward_waiting=true
+  # ACC can short-circuit its capacity test on a hot sample. Remember any
+  # health node seen here even if the next, cooler sample loses that node.
+  rootward_protected || :
   rootward_trip || :
   IFS= read -r level 2>/dev/null < "$battCapacity" && rootward_percent "$level" || return 0
   rootward_schedule "$lower" "$upper" "$level" || :
   if [ -f "$rootward_dir/resume-once" ]; then
-    local target
-    if $rootward_waiting && IFS= read -r target < "$rootward_dir/resume-once" &&
-        [ "$target" = "$upper" ] && [ "$level" -lt "$upper" ]; then
+    if $rootward_waiting && rootward_manual_matches && [ "$level" -lt "$upper" ]; then
       # Keep the original hold latched while the one-shot temporarily masks it.
       # Cancellation restores the original phase even between cable connections.
       return 0
@@ -397,15 +438,15 @@ rootward_refresh() {
   fi
 }
 
-# Read the actual USB presence separately from the daemon's hold decision.
-# Checkpoints are written infrequently. The event trace exists only after opt-in.
+# Keep the cold latch separate from ACC's upper-temperature hysteresis.
 rootward_cold() {
   [ "${rootward_strict:-false}" = true ] && [ -f "$rootward_dir/cold" ] || return 1
-  local low warm heat magnitude
+  local low warm heat magnitude resume=${temperature[2]-}
   read -r low warm < "$rootward_dir/cold" && rootward_percent "$low" && rootward_percent "$warm" &&
-    [ "$low" -lt "$warm" ] && [ "$warm" -le 25 ] || return 0
+    [ "$low" -lt "$warm" ] && [ "$warm" -le 25 ] && rootward_percent "${resume%r}" &&
+    [ "$warm" -le "${resume%r}" ] || return 0
   case "${temp:-}" in */temp|*/batt_temp) ;; *) return 0;; esac
-  IFS= read -r heat < "$temp" || return 0
+  IFS= read -r heat 2>/dev/null < "$temp" || return 0
   magnitude=${heat#-}; rootward_uint "$magnitude" && [ "$magnitude" -le 1500 ] || return 0
   if [ "$heat" -le "$((low*10))" ]; then
     [ -f "$rootward_dir/cold-held" ] || (umask 077; : > "$rootward_dir/cold-held")
@@ -417,6 +458,18 @@ rootward_cold() {
   return 1
 }
 
+# Do not change the capacity phase when the sensor gate closes.
+rootward_protected() {
+  [ "${rootward_strict:-false}" = true ] && [ "$config" = "$dataDir/config.txt" ] || return 1
+  local level rw_observed_health resume=${temperature[2]-} blocked=false
+  rootward_cold && blocked=true
+  rootward_checked_sensors "$rootward_dir" "$battCapacity" "${temp:-}" "${battStatus:-}" "${resume%r}" "${temperature[1]-}" || blocked=true
+  IFS= read -r level 2>/dev/null < "$battCapacity" && rootward_percent "$level" || blocked=true
+  $blocked
+}
+
+# Read the actual USB presence separately from the daemon's hold decision.
+# Checkpoints are written infrequently. The event trace exists only after opt-in.
 rootward_observe() {
   $rootward_loaded && $rootward_strict || return 0
   local uptime ignored wall node soc usb status current phase token trace gap signature size
@@ -483,24 +536,29 @@ src_cfg() {
   rootward_observe
 }
 
+rootward_manual_matches() {
+  local hi lo
+  IFS=' ' read -r hi lo < "$rootward_dir/resume-once" &&
+    [ "$hi" = "${capacity[3]}" ] && [ "${lo:-${capacity[2]}}" = "${capacity[2]}" ]
+}
+
 # Return success only for a current, explicit one-shot below the same upper
 # threshold. Read the live level before allowing either ACC decision, including
 # when capacity changes between the config refresh and the decision.
 rootward_resume_once() {
-  local target level
+  local level
   [ -f "$rootward_dir/enabled" ] || return 1
   IFS= read -r level 2>/dev/null < "$battCapacity" && rootward_percent "$level" || return 1
   if [ ! -f "$rootward_dir/resume-once" ]; then
     rootward_schedule "${capacity[2]}" "${capacity[3]}" "$level"; return $?
   fi
-  IFS= read -r target < "$rootward_dir/resume-once" && [ "$target" = "${capacity[3]}" ] || return 1
-  [ "$level" -lt "$target" ] && return 0
+  rootward_manual_matches && [ "$level" -lt "${capacity[3]}" ] && return 0
   rm -f "$rootward_dir/resume-once"
   return 1
 }
 
 _ge_pause_cap() {
-  rootward_cold && return 0
+  rootward_protected && return 0
   if $rootward_strict; then
     if rootward_trip; then return 1; elif [ "$?" = 2 ]; then return 0; fi
   fi
@@ -520,7 +578,7 @@ _ge_pause_cap() {
 
 _le_resume_cap() {
   rootward_resuming_override=false
-  rootward_cold && return 1
+  rootward_protected && return 1
   if $rootward_strict; then
     if rootward_trip; then rootward_resuming_override=true; return 0; elif [ "$?" = 2 ]; then return 1; fi
   fi
@@ -531,5 +589,7 @@ _le_resume_cap() {
     rootward_resuming_override=true
     return 0
   fi
-  rootward_original_resume
+  rootward_original_resume || return 1
+  if $rootward_strict; then rootward_resuming_override=true; fi
+  return 0
 }

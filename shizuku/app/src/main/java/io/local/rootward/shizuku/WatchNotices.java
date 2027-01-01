@@ -6,15 +6,18 @@ import android.app.NotificationManager;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Build;
+import io.github.rootleaf.ui.CareLanguage;
 
 /** Maps recorder notifications and service starts onto the APIs of the installed OS. */
 final class WatchNotices {
-  static void ensureChannels(NotificationManager manager) {
+  static void ensureChannels(Context context) {
     if (Build.VERSION.SDK_INT >= 26) {
+      NotificationManager manager = context.getSystemService(NotificationManager.class);
+      boolean en = CareLanguage.english(context);
       manager.createNotificationChannel(new NotificationChannel(
-          WatchService.STATUS, "持续记录", NotificationManager.IMPORTANCE_LOW));
+          WatchService.STATUS, en ? "Recording" : "持续记录", NotificationManager.IMPORTANCE_LOW));
       manager.createNotificationChannel(new NotificationChannel(
-          WatchService.ALERT, "电量与温度提醒", NotificationManager.IMPORTANCE_DEFAULT));
+          WatchService.ALERT, en ? "Level and temperature alerts" : "电量与温度提醒", NotificationManager.IMPORTANCE_DEFAULT));
     }
   }
 

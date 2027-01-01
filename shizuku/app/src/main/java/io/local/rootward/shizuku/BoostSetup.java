@@ -1,5 +1,7 @@
 package io.local.rootward.shizuku;
 
+import static io.github.rootleaf.ui.CareLanguage.text;
+
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.NotificationManager;
@@ -33,10 +35,11 @@ final class BoostSetup {
     }
     if (!eligible(p, Reading.now(a))) return;
     LocalDate today = LocalDate.now();
-    new AlertDialog.Builder(a).setTitle("预约哪一天补电？")
-        .setItems(new String[]{"今天 · " + today, "明天 · " + today.plusDays(1)},
+    new AlertDialog.Builder(a).setTitle(text(a, "预约哪一天补电？", "Choose a top-up date"))
+        .setAdapter(ScheduleText.rows(a, new String[]{text(a, "今天 · ", "Today · ") + today,
+            text(a, "明天 · ", "Tomorrow · ") + today.plusDays(1)}),
             (d, index) -> pick(a, p, today.plusDays(index), refresh))
-        .setNegativeButton("取消", null).show();
+        .setNegativeButton(text(a, "取消", "Cancel"), null).show();
   }
 
   private static void pick(Activity a, SharedPreferences p, LocalDate day, Runnable refresh) {
@@ -46,7 +49,7 @@ final class BoostSetup {
   interface TimeSelection { boolean selected(int hour, int minute); }
 
   static void chooseTime(Activity a, LocalTime initial, TimeSelection selection) {
-    chooseTime(a, initial, "选择补电窗口的开始时间", selection);
+    chooseTime(a, initial, text(a, "选择补电窗口的开始时间", "When should the top-up window start?"), selection);
   }
 
   static void chooseTime(Activity a, LocalTime initial, String label, TimeSelection selection) {
@@ -65,12 +68,17 @@ final class BoostSetup {
     title.setTypeface(Typeface.DEFAULT_BOLD);
     if (Build.VERSION.SDK_INT >= 28) title.setAccessibilityHeading(true);
     content.addView(title);
-    content.addView(picker);
+    android.widget.HorizontalScrollView dial = new android.widget.HorizontalScrollView(builder.getContext());
+    dial.setFillViewport(true);
+    dial.addView(picker);
+    content.addView(dial);
     Button next = new Button(builder.getContext());
-    next.setText("继续");
+    next.setText(text(a, "继续", "Continue"));
+    next.setAllCaps(false);
     content.addView(next);
     Button cancel = new Button(builder.getContext());
-    cancel.setText("取消");
+    cancel.setText(text(a, "取消", "Cancel"));
+    cancel.setAllCaps(false);
     content.addView(cancel);
     AlertDialog dialog = builder.setView(DisplayLayout.scrollForm(content)).show();
     cancel.setOnClickListener(v -> dialog.dismiss());
@@ -89,15 +97,22 @@ final class BoostSetup {
       long start = time.toInstant(offset).toEpochMilli();
       if (start <= now.toEpochMilli()) continue;
       int lo = p.getInt("low", 50), hi = p.getInt("high", 75), heat = p.getInt("heat", 40);
-      new AlertDialog.Builder(a).setTitle("确认本轮预约")
-          .setMessage(BoostPlan.window(start) + "（" + zone + "）。温度允许时，窗口内可提前补到原上限 "
-              + hi + "%。到上限、自然回落到下限或窗口结束即恢复常规策略。"
-              + "仅用提醒时请按通知接电或拔线，系统休眠可能延迟通知与硬件操作。")
-          .setNegativeButton("取消", null).setPositiveButton("保存预约", (d, w) -> {
+      String window = ScheduleText.window(a, start);
+      new AlertDialog.Builder(a).setTitle(text(a, "确认本轮预约", "Confirm top-up"))
+          .setMessage(window + " (" + zone + ")\n\n" + text(a,
+              "温度与健康状态允许时，窗口内可提前补到原上限 " + hi
+                  + "%。到上限、自然回落到下限或窗口结束即恢复常规策略。"
+                  + "仅用提醒时请按通知接电或拔线，系统休眠可能延迟通知与硬件操作。",
+              "If temperature and battery health allow, you can top up to " + hi
+                  + "% during this hour. The regular policy resumes at either threshold or when the window ends."
+                  + " In reminder mode, plug in or unplug manually. Sleep may delay alerts and controls."))
+          .setNegativeButton(text(a, "取消", "Cancel"), null)
+          .setPositiveButton(text(a, "保存预约", "Save"), (d, w) -> {
             if (!eligible(p, Reading.now(a)) || BoostPlan.start(p) != 0
                 || lo != p.getInt("low", 50) || hi != p.getInt("high", 75)
                 || heat != p.getInt("heat", 40) || start <= System.currentTimeMillis()) {
-              Toast.makeText(a, "当前阶段或时间已改变，请重新选择。", Toast.LENGTH_LONG).show();
+              Toast.makeText(a, text(a, "当前阶段或时间已改变，请重新选择。",
+                  "The charging phase or time has changed. Choose a new time."), Toast.LENGTH_LONG).show();
               refresh.run();
               return;
             }
@@ -106,7 +121,8 @@ final class BoostSetup {
           }).show();
       return true;
     }
-    Toast.makeText(a, "请选择当天尚未经过、在本地时区有效的时间。", Toast.LENGTH_LONG).show();
+    Toast.makeText(a, text(a, "请选择当天尚未经过、在本地时区有效的时间。",
+        "Choose a future time on this date that exists in your time zone."), Toast.LENGTH_LONG).show();
     return false;
   }
 }

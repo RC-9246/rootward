@@ -1,0 +1,7 @@
+<resources>
+    <string name="battery_health">Battery health</string>
+    <string name="care_trends">Trends</string>
+    <string name="care_planner">Charge planner</string>
+    <string name="widget_power">Rootward ACC · Battery power</string>
+    <string name="widget_care">Rootward ACC · Charge control</string>
+</resources>

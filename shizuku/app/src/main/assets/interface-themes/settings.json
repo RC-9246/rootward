@@ -1,29 +1,29 @@
 {
   "id": "settings",
   "name": "分组设置",
-  "radius": 13,
-  "titleSize": 29,
+  "radius": 24,
+  "titleSize": 28,
   "font": "sans-serif-medium",
   "day": {
-    "page": "#EEEEF4",
+    "page": "#F2F2F7",
     "surface": "#FFFFFF",
-    "ink": "#1D1D22",
-    "muted": "#62626C",
-    "rule": "#CECED7",
-    "leafAccent": "#165F4B",
-    "rootAccent": "#86492F",
-    "leafSoft": "#E0F0E9",
-    "rootSoft": "#F5E7DF"
+    "ink": "#191B27",
+    "muted": "#505565",
+    "rule": "#D9DAE3",
+    "leafAccent": "#4840AE",
+    "rootAccent": "#4840AE",
+    "leafSoft": "#EBEAFF",
+    "rootSoft": "#EBEAFF"
   },
   "night": {
-    "page": "#101012",
-    "surface": "#202023",
-    "ink": "#F6F6F8",
-    "muted": "#B7B7BF",
-    "rule": "#43434C",
-    "leafAccent": "#95DEBC",
-    "rootAccent": "#F3BF9E",
-    "leafSoft": "#263E32",
-    "rootSoft": "#49382D"
+    "page": "#101016",
+    "surface": "#21212A",
+    "ink": "#F3F3FF",
+    "muted": "#C1C2D7",
+    "rule": "#3B3B4B",
+    "leafAccent": "#B1ABFF",
+    "rootAccent": "#B1ABFF",
+    "leafSoft": "#343158",
+    "rootSoft": "#343158"
   }
 }

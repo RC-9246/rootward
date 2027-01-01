@@ -10,6 +10,7 @@ dataDir="$scratch/data"
 TMPDIR="$scratch/runtime"
 config="$dataDir/config.txt"
 battCapacity="$scratch/capacity"
+temp="$scratch/temp"; echo 320 > "$temp"
 mkdir -p "$execDir" "$dataDir/rootward-hold" "$TMPDIR"
 chmod 700 "$dataDir/rootward-hold"
 echo versionCode=202310160 > "$execDir/module.prop"
@@ -56,7 +57,7 @@ if [ -n "${3:-}" ]; then
   done
 fi
 hold="$dataDir/rootward-hold/holding"
-loaded="$dataDir/rootward-hold/loaded-v6-pid"
+loaded="$dataDir/rootward-hold/loaded-v8-pid"
 # Guard against ACC CLI, an unrelated process and a different module revision.
 (unset -f _ge_pause_cap; . "$plugin"; no_ command -v rootward_original_pause)
 echo 111111 > "$TMPDIR/acc.lock"
@@ -92,7 +93,7 @@ _le_resume_cap() { [ "$(cat "$battCapacity")" -le "${capacity[2]}" ]; }
 . "$1"
 isAccd=true
 src_cfg
-[ "$(cat "$dataDir/rootward-hold/loaded-v6-pid")" = "$$" ]
+[ "$(cat "$dataDir/rootward-hold/loaded-v8-pid")" = "$$" ]
 if _ge_pause_cap; then [ "$3" = holding ]; else [ "$3" = open ]; fi
 [ "$offMid" = false ]
 ' restart "$plugin" "$scratch" "$1" "${2:-}"
@@ -121,12 +122,26 @@ restart_at_midpoint holding
 # A one-shot opens only the capacity gate. It is never an instruction to turn
 # on a switch, and it cannot erase the persisted strict hold while unplugged.
 once="$dataDir/rootward-hold/resume-once"
+# A pending v8 grant must not follow a changed lower threshold.
+echo '75 50' > "$once"
+echo 'capacity=(5 45 45 75 false false)' >> "$config"
+read_soc 61
+no_ _le_resume_cap
+no_ test -e "$once"
+echo 'capacity=(5 50 50 75 false false)' >> "$config"
+# A v7 single-value marker remains consumable after upgrade.
 printf '75\n' > "$once"
 read_soc 61
 no_ _ge_pause_cap
 yes_ _le_resume_cap
 yes_ test -f "$hold"
 restart_at_midpoint open
+# A previously observed fault cannot turn into permission by disappearing,
+# even if the daemon starts over with only the files on disk.
+echo Overvoltage > "$scratch/health"
+yes_ _ge_pause_cap; no_ _le_resume_cap
+rm "$scratch/health"; restart_at_midpoint holding
+echo Good > "$scratch/health"; restart_at_midpoint open
 for x in 54 49 55 74; do
   read_soc "$x"
   yes_ _le_resume_cap

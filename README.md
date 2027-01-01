@@ -14,7 +14,7 @@
   <b>ACC</b> · Android 6.0+ (root for control) &nbsp;|&nbsp; <b>Shizuku</b> · Android 7.0+ (monitor without root)
 </p>
 <p align="center">
-  <a href="https://github.com/RC-9246/rootward/releases/download/v2.3.1/Rootward-2.3.1.apk">Download ACC 2.3.1</a> ·
+  <strong>Stable</strong> · <a href="https://github.com/RC-9246/rootward/releases/download/v2.3.1/Rootward-2.3.1.apk">Download ACC 2.3.1</a> ·
   <a href="https://github.com/RC-9246/rootward/releases/download/v2.3.1/Rootward-Shizuku-1.9.apk">Download Shizuku 1.9</a> ·
   <a href="https://github.com/RC-9246/rootward/releases/tag/v2.3.1">Release notes and source</a> ·
   <a href="https://github.com/RC-9246/rootward/releases/download/v2.3.1/SHA256SUMS">SHA-256</a>
@@ -22,6 +22,14 @@
 <p align="center">
   <strong>English</strong> · <a href="#zh-cn">简体中文</a>
 </p>
+
+## [Preview · ACC 2.5 and Shizuku 2.1](https://github.com/RC-9246/rootward/releases/tag/v2.5-preview.1)
+
+[ACC 2.5 APK](https://github.com/RC-9246/rootward/releases/download/v2.5-preview.1/Rootward-ACC-2.5-preview.apk) · [Shizuku 2.1 APK](https://github.com/RC-9246/rootward/releases/download/v2.5-preview.1/Rootward-Shizuku-2.1-preview.apk) · [Source](https://github.com/RC-9246/rootward/releases/download/v2.5-preview.1/Rootward-2.5-2.1-source.zip) · [SHA-256](https://github.com/RC-9246/rootward/releases/download/v2.5-preview.1/SHA256SUMS)
+
+Open **Battery health** from Home to inspect capacity estimates, sample quality and confidence intervals. **Trends** compares sessions and **Planner** estimates a top-up. Drag across the bottom tabs to switch pages. For simpler visuals, turn on **Low-performance mode** under **Theme**.
+
+**Keep your stable installation.** These previews install alongside it with separate data. ACC asks before requesting root on refresh. Both versions share the device's ACC service. Use only one controller at a time. [Installation, backups and limitations](docs/preview-2.5.md)
 
 **Jump to:** [Why Rootward?](#why-en) · [Download](#download-en) · [Find your setup](#start-en) · [Battery health](#health-en) · [Charge-cycle diagram](#flow-en) · [Comparisons](#compare-en) · [First-run verification](#verify-en) · [FAQ](#faq-en) · [Report a device](#report-en)
 
@@ -49,7 +57,7 @@
 | **[ACC 2.3.1 APK](https://github.com/RC-9246/rootward/releases/download/v2.3.1/Rootward-2.3.1.apk)** | Android **6.0+** (API 23); working root and ACC for control | ACC operates a supported hardware charging switch. Root access alone does not guarantee this switch exists or works. |
 | **[Shizuku 1.9 APK](https://github.com/RC-9246/rootward/releases/download/v2.3.1/Rootward-Shizuku-1.9.apk)** | Android **7.0+** (API 24); no root; Shizuku is optional | A supported shell-writable kernel interface, a supported manufacturer protection setting, or a configured dedicated Home Assistant/Shelly outlet, depending on the device and mode. Without a compatible control path, the app **monitors and reminds; it does not stop charging**. |
 
-If you already use Rootward to hold charging across USB reconnects, install the ACC update, open **巡航运行检查与恢复**, and tap **载入新版插件**. Your charge range and current cycle carry over.
+For **stable ACC 2.3.1** only, if you already use Rootward to hold charging across USB reconnects, install the ACC update, open **巡航运行检查与恢复**, and tap **载入新版插件**. Your charge range and current cycle carry over.
 
 ### Physical-device compatibility
 
@@ -60,7 +68,7 @@ If you already use Rootward to hold charging across USB reconnects, install the 
 
 **Don't see your phone? Treat physical charging control as unverified.** The Shizuku edition can still be used for monitoring and reminders on a supported Android version. [Emulator and controlled tests](docs/android-compatibility.md) are separate from phone results. [Add a device report](#report-en).
 
-Both builds target Android 17 and use separate package IDs. You can install both, but avoid having multiple controllers manage the same charging path. The current app interface is Simplified Chinese; this English README is not a claim of an English UI.
+Both builds target Android 17 and use separate package IDs. You can install both, but avoid having multiple controllers manage the same charging path. In the preview, use **Language** on Home to follow Android or select Simplified Chinese or English. Some advanced hardware dialogs and archived events are still in Chinese.
 
 <a id="start-en"></a>
 
@@ -77,11 +85,26 @@ Both builds target Android 17 and use separate package IDs. You can install both
 
 ## Battery health details
 
-In either edition, tap **电池健康详情** (Battery health details) on the home screen. The first card shows the condition Android reports alongside the current charge level, temperature and voltage. When the battery driver exposes full-charge and design capacity, a second card shows the two readings, their ratio and the time they were read. Open the page without granting additional permissions to see the system readings and your local history.
+In either edition, tap **电池健康详情** (Battery health details) on the home screen. The first card shows the condition Android reports alongside the current charge level, temperature and voltage. When the battery driver exposes full-charge and design capacity, the driver card shows the two readings, their ratio and the time they were read. Open the page without granting additional permissions to see the system readings and your local history.
 
 The **30-day capacity estimate** uses charging records from the current battery. Tap **查看估算依据** to see how sessions qualify. A capacity estimate appears once at least three sessions pass the quality checks and their values agree closely enough. The monthly report groups results by battery replacement so you can follow each battery over time.
 
-All six themes apply to this page in light and dark mode. Switch themes on the page to see the change immediately and on returning home. Page transitions and the expandable explanation respect the system animation setting.
+The scatter plot shows which sessions contributed to the estimate. With at least six qualifying charges separated by recorded disconnects, the page can show a 95% confidence interval for the median, computed before trimming outliers. It assumes comparable, independent sessions. Meter bias remains possible. No design capacity is inferred from these samples.
+
+<p align="center">
+  <img src="docs/readme/preview/acc-health-ci.png" width="30%" alt="Battery health in ACC">
+  <img src="docs/readme/preview/acc-trends.png" width="30%" alt="Battery levels in ACC">
+  <img src="docs/readme/preview/acc-match.png" width="30%" alt="Charger comparison in ACC">
+</p>
+
+Preview screenshots from an Android 15 emulator using synthetic records. The measurements illustrate the interface only.
+
+### Trends and planning in the preview
+
+- **Trends** covers 1 hour, 24 hours, 7 days or 30 days. Inspect a point, jump to peak temperature or export the selected time range to CSV. Recording gaps break the line. Charger comparisons use matched screen-off charging time in similar temperature and battery-level ranges.
+- **Planner** works backwards from a departure time or Android’s next alarm. It needs three comparable observations for each 10% band on the same power source. Saving a draft leaves alarms and charge limits unchanged. Use the existing controls for an actual schedule.
+- **Appearance** includes seven themes, light and dark palettes and system animation preferences. The full-size widgets open Health and Trends. Compact widgets keep the main action and refresh.
+- **Protection** blocks automatic top-ups when readings are unavailable or unsafe. Reconnecting preserves the normal cycle. After updating ACC with the original key, confirm the v7 plugin update in the cruise checks and verify the readback.
 
 <a id="flow-en"></a>
 
@@ -135,6 +158,8 @@ This is a feature comparison against published documentation, not a universal ra
 
 ## Quick start
 
+Choose the [side-by-side preview](https://github.com/RC-9246/rootward/releases/tag/v2.5-preview.1) for the features above. The following upgrade instructions apply to the stable releases.
+
 1. Download the **signed APK for your edition** from the release. The same release provides matching source archives and [SHA256SUMS](https://github.com/RC-9246/rootward/releases/download/v2.3.1/SHA256SUMS). The edition’s existing signing key is retained for in-place upgrades.
 2. **ACC:** grant root. If ACC is already running, refresh to read its configuration. Otherwise, open **充电控制 → 内置 ACC 模块 → 导出模块 ZIP** and install the bundled upstream module through Magisk. Non-Magisk setups must still meet [ACC's root, BusyBox and daemon requirements](https://github.com/VR-25/acc/blob/v2023.10.16/README.md#requirements).
 3. **Shizuku:** start with recording and reminders. If you want direct or outlet control, read the [setup guide](shizuku/README.md), verify the selected control path, then check the device's observed charging state. Do not infer compatibility from Android version alone.
@@ -152,7 +177,7 @@ The Shizuku edition keeps up to 30 days of local sample history for CSV export. 
 
 ## What has been verified
 
-The health page was tested on Android 6 (ACC), Android 7 (Shizuku) and Android 17 (both editions) in emulators. Android 17 checks covered all six themes in light and dark mode, with system animations enabled for the light-mode runs and disabled for the dark-mode runs.
+In earlier builds, the health page was tested on Android 6 (ACC), Android 7 (Shizuku) and Android 17 (both editions) in emulators. Android 17 checks covered all six themes in light and dark mode, with system animations enabled for the light-mode runs and disabled for the dark-mode runs.
 
 The [2.2.2 / 1.8.4 release](https://github.com/RC-9246/rootward/releases/tag/v2.2.2) records the six themes, resizable widgets and retained signing. The [earlier detailed validation](docs/care-extensions.md) separately documents an **ACC 2.0 → 2.1 in-place upgrade on a OnePlus 8T**, with the daemon/plugin observed and ACC configuration unchanged, plus repeated tests using controlled battery inputs, emulators and a local plug-protocol test service. The [Android test matrix](docs/android-compatibility.md) distinguishes old-API installs, newer display/16 KB tests and preview-image coverage. These are not physical charging tests for every ROM, a complete natural discharge cycle on the OnePlus, or validation of all real Shelly hardware.
 
@@ -207,7 +232,7 @@ A useful [compatibility report](https://github.com/RC-9246/rootward/issues/new) 
   <b>ACC</b> · Android 6.0+（控充需 Root） &nbsp;|&nbsp; <b>Shizuku</b> · Android 7.0+（可免 Root 监测）
 </p>
 <p align="center">
-  <a href="https://github.com/RC-9246/rootward/releases/download/v2.3.1/Rootward-2.3.1.apk">下载 ACC 2.3.1</a> ·
+  <strong>正式版</strong> · <a href="https://github.com/RC-9246/rootward/releases/download/v2.3.1/Rootward-2.3.1.apk">下载 ACC 2.3.1</a> ·
   <a href="https://github.com/RC-9246/rootward/releases/download/v2.3.1/Rootward-Shizuku-1.9.apk">下载 Shizuku 1.9</a> ·
   <a href="https://github.com/RC-9246/rootward/releases/tag/v2.3.1">发行说明与源码</a> ·
   <a href="https://github.com/RC-9246/rootward/releases/download/v2.3.1/SHA256SUMS">SHA-256</a>
@@ -215,6 +240,14 @@ A useful [compatibility report](https://github.com/RC-9246/rootward/issues/new) 
 <p align="center">
   <a href="#en">English</a> · <strong>简体中文</strong>
 </p>
+
+## [预发布版 · ACC 2.5 与 Shizuku 2.1](https://github.com/RC-9246/rootward/releases/tag/v2.5-preview.1)
+
+[下载 ACC 2.5](https://github.com/RC-9246/rootward/releases/download/v2.5-preview.1/Rootward-ACC-2.5-preview.apk) · [下载 Shizuku 2.1](https://github.com/RC-9246/rootward/releases/download/v2.5-preview.1/Rootward-Shizuku-2.1-preview.apk) · [源码](https://github.com/RC-9246/rootward/releases/download/v2.5-preview.1/Rootward-2.5-2.1-source.zip) · [SHA-256](https://github.com/RC-9246/rootward/releases/download/v2.5-preview.1/SHA256SUMS)
+
+从首页点「**电池健康详情**」查看容量估算、样本质量和置信区间。「历史趋势」可对比不同充电记录，「补电规划」可估算到达目标的时间。拖动底栏即可切页，较慢的设备可在「主题包」中开启默认关闭的「低性能模式」。
+
+**请保留原安装。** 预览版可和正式版并装，数据独立。ACC 预览版点击刷新并确认后才请求 root。两者共用手机上的 ACC 服务，同一时间只用一个版本控充。[安装、备份与适用条件](docs/preview-2.5.md)
 
 **快速导航：** [为什么选归根](#why-zh) · [下载与选版](#download-zh) · [按场景选](#start-zh) · [电池健康详情](#health-zh) · [充电过程示意](#flow-zh) · [竞品对照](#compare-zh) · [首次试用](#verify-zh) · [常见问题](#faq-zh) · [反馈机型](#report-zh)
 
@@ -242,7 +275,7 @@ A useful [compatibility report](https://github.com/RC-9246/rootward/issues/new) 
 | **[ACC 2.3.1 APK](https://github.com/RC-9246/rootward/releases/download/v2.3.1/Rootward-2.3.1.apk)** | **Android 6.0+**（API 23）；控制需可用的 Root 和 ACC | ACC 经设备支持的硬件充电开关执行。**能 Root 不等于内核能停充。** |
 | **[Shizuku 1.9 APK](https://github.com/RC-9246/rootward/releases/download/v2.3.1/Rootward-Shizuku-1.9.apk)** | **Android 7.0+**（API 24）；无需 Root，Shizuku 可选 | 视机型和模式而定：兼容的可写内核接口、受支持的原厂保护设置，或已配置的 Home Assistant／Shelly 专用插座。没有可用执行路径时，**只能监测和提醒，不会切断充电**。 |
 
-已开启跨插拔巡航的用户，覆盖安装 ACC 版后，打开「巡航运行检查与恢复」，点「载入新版插件」。升级会沿用原有充电区间和本轮停充状态。
+仅适用于**正式版 ACC 2.3.1**。已开启跨插拔巡航的用户，覆盖安装正式版后，打开「巡航运行检查与恢复」，点「载入新版插件」。升级会沿用原有充电区间和本轮停充状态。
 
 ### 实机兼容表
 
@@ -253,7 +286,7 @@ A useful [compatibility report](https://github.com/RC-9246/rootward/issues/new) 
 
 **没列出你的机型，就先把实际控充视为未验证。** 在支持的 Android 版本上，仍可用 Shizuku 版做监测和提醒。[模拟器和受控测试](docs/android-compatibility.md)不算真机结果。[提交机型实测](#report-zh)。
 
-两版目标系统均为 Android 17，包名独立，可并存，但不建议让多个控制器同时管理同一路充电。当前应用界面为简体中文。
+两版目标系统均为 Android 17，包名独立，可并存，但不建议让多个控制器同时管理同一路充电。预览版可在首页「语言」里选择跟随系统、简体中文或英语。部分高级硬件弹窗、旧事件和底层诊断仍为中文。
 
 <a id="start-zh"></a>
 
@@ -270,11 +303,26 @@ A useful [compatibility report](https://github.com/RC-9246/rootward/issues/new) 
 
 ## 电池健康详情
 
-两版首页都有 **「电池健康详情」** 入口，点一次即可打开。第一张卡显示 Android 报告的健康状态，以及当前电量、温度和电压。如果已授权的驱动能读到满充容量和设计容量，第二张卡会显示这两个值、两者的比值和读取时间。查看系统读数和本机记录无需额外授权。
+两版首页都有 **「电池健康详情」** 入口，点一次即可打开。第一张卡显示 Android 报告的健康状态，以及当前电量、温度和电压。如果已授权的驱动能读到满充容量和设计容量，驱动卡片会显示这两个值、两者的比值和读取时间。查看系统读数和本机记录无需额外授权。
 
 **「近 30 天容量估算」** 只使用当前这块电池的充电记录。点「查看估算依据」可以了解筛选方法。至少有三段充电记录通过质量检查，且估值足够一致时，页面才给出容量估算。下方的容量月报按换电记录分组，可以分别查看每块电池的变化。
 
-详情页支持全部六套主题和深浅色模式。在页内切换主题会立即生效，返回首页也会沿用。页面切换和展开说明会跟随系统动画设置。
+散点图区分纳入和剔除的片段。至少六次合格接电且有明确拔线记录分隔后，可用剔除离群值前的样本计算中位数的 95% 置信区间。区间假设各次条件相近且相互独立，无法消除电量计的系统偏差。缺少驱动读数时不会推算设计容量或虚构健康百分比。
+
+<p align="center">
+  <img src="docs/readme/preview/shz-dark-health.png" width="30%" alt="电池健康详情与置信区间">
+  <img src="docs/readme/preview/shz-dark-power.png" width="30%" alt="功率曲线与采样点">
+  <img src="docs/readme/preview/shz-dark-planner.png" width="30%" alt="补电规划和临时目标">
+</p>
+
+以下为 Shizuku 版在 Android 15 模拟器的深色截图，使用合成记录演示页面。
+
+### 预览版的趋势与规划
+
+- **历史趋势**可看最近 1 小时、24 小时、7 天和 30 天的电量、温度、净功率及电流。点选读数、定位最高温或导出所选时间段的 CSV。长时间缺测会断线。充电器和线材按相近电量、温度及共同息屏充电时长比较。
+- **补电规划**可选临时目标、自选出发时间或读取下个闹钟。每个经过的 10% 电量段至少需要三次同类电源的合格记录。保存草稿只用于本机参考，实际预约仍由原来的控充入口设置。
+- **显示与组件**支持七套主题、深浅色与系统动画偏好。详情页换主题后首页和组件沿用新配色。完整组件可以直达健康或趋势，紧凑组件保留主入口和刷新。
+- **保护与权限**在读数缺失、健康异常、冷热保护或配置冲突时限制主动复充。重新插线保留原充电阶段。ACC 用原密钥升级后，可在「巡航运行检查与恢复」确认载入 v7 插件并核对读回。
 
 <a id="flow-zh"></a>
 
@@ -328,6 +376,8 @@ flowchart LR
 
 ## 快速开始
 
+体验上述新功能请安装[独立预览版](https://github.com/RC-9246/rootward/releases/tag/v2.5-preview.1)。下面的覆盖升级步骤仅适用于正式版。
+
 1. 从发布页下载对应的**签名 APK**。同页提供匹配的源码包和 [SHA256SUMS](https://github.com/RC-9246/rootward/releases/download/v2.3.1/SHA256SUMS)；两版沿用各自原签名，可分别覆盖旧版。
 2. **ACC 版：**授权 Root。已安装并运行 ACC 的设备，先点刷新读取配置；没有 ACC 的设备，从「充电控制 → 内置 ACC 模块 → 导出模块 ZIP」导出原版模块，再通过 Magisk 安装。其他 Root 方案仍须满足 [ACC 的权限、BusyBox 和守护进程要求](https://github.com/VR-25/acc/blob/v2023.10.16/README.md#requirements)。
 3. **Shizuku 版：**先开记录与提醒。若需要驱动或插座执行，按[使用指南](shizuku/README.md)确认路径，再观察充电状态。不要仅凭系统版本判断能否停充。
@@ -345,7 +395,7 @@ Shizuku 版的本机采样记录保留最近 30 天，可导出 CSV；策略与�
 
 ## 实测过什么，哪些仍需实机确认？
 
-健康详情页已在 Android 6（ACC）、Android 7（Shizuku）和 Android 17（两版）模拟器上验证。Android 17 上逐一检查了六套主题，浅色测试开启系统动画，深色测试关闭系统动画。
+此前发布版的健康详情页已在 Android 6（ACC）、Android 7（Shizuku）和 Android 17（两版）模拟器上验证。Android 17 上逐一检查了六套主题，浅色测试开启系统动画，深色测试关闭系统动画。
 
 [2.2.2／1.8.4 发布说明](https://github.com/RC-9246/rootward/releases/tag/v2.2.2)记录了六套主题、小组件及保留原签名。[早期详细验收](docs/care-extensions.md)另记录了**一加 8T 实机从 ACC 2.0 覆盖到 2.1**：核对了新插件、运行进程和未变更的 ACC 配置；策略与异常场景另外在模拟器、受控电池输入和自建插座协议服务上重复测试。[系统验证矩阵](docs/android-compatibility.md)区分低版本、较新系统的显示／16 KB 检查及预览镜像覆盖。不把这些结果说成新版已在所有 ROM 实测停充、该一加已完成一次自然回落全程，或所有 Shelly 实物均已验证。
 
@@ -395,6 +445,14 @@ ACC build requirements: Bash, JDK 17, Android SDK Platform 37.2, Build Tools 37.
 The script builds and verifies `build/Rootward.apk`. Preserve the existing signing key to upgrade app ID `io.local.accpanel`; keep the keystore and passphrase private. See the [Shizuku build guide](shizuku/README.md) for the separate package.
 
 ACC 版构建依赖 Bash、JDK 17、Android SDK Platform 37.2、Build Tools 37.0.0、`zip` 和 `openssl`。设置 `ANDROID_HOME` 后在仓库根目录运行上面的命令。构建输出为 `build/Rootward.apk`；覆盖更新需沿用原签名，请勿提交密钥库或口令。
+
+Build the side-by-side previews with `./build-previews.sh`. See [the preview guide](docs/preview-2.5.md) for their app IDs and installation limits.
+
+用 `./build-previews.sh` 构建独立预览版。包名和安装条件见[预览版指南](docs/preview-2.5.md)。
+
+For updates to the stable editions, set `ACC_SIGNING_DIR` to the original private signing directory and run `./build-updates.sh`. The script checks both certificates before accepting the APKs. Personal test builds can use `./build.sh` and `./shizuku/build.sh` with an isolated signing directory.
+
+为已发布版构建覆盖更新时，先在本机将 `ACC_SIGNING_DIR` 指向原签名目录，再运行 `./build-updates.sh`。该入口校验原证书，缺少密钥或证书不符时会退出。独立测试可另设签名目录并分别运行两版构建脚本。
 
 ## License / 许可证
 

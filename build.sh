@@ -9,6 +9,11 @@ source_dir="$project_dir/app/src/main"
 # Both editions ship the same built-in themes. The Shizuku source tree stays independently buildable.
 theme_source="$project_dir/shizuku/app/src/main"
 build_dir="$project_dir/build"
+case "${1:-}" in
+    --preview) build_dir="$build_dir/preview" ;;
+    "") ;;
+    *) echo "Usage: $0 [--preview]" >&2; exit 2 ;;
+esac
 sdk_dir="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
 if [[ -z "$sdk_dir" ]]; then
     for candidate in /opt/homebrew/share/android-commandlinetools "$HOME/Library/Android/sdk" "$HOME/Android/Sdk"; do
@@ -35,6 +40,9 @@ fi
 mkdir -p "$build_dir"
 stage="$(mktemp -d "$build_dir/.compile.XXXXXX")"
 signing_dir="${ACC_SIGNING_DIR:-$project_dir/../signing}"
+if [[ "${1:-}" == --preview ]]; then
+    signing_dir="${ACC_SIGNING_DIR:-$project_dir/../signing-preview}"
+fi
 init_lock=""
 cleanup() {
     rm -rf "$stage"
@@ -42,13 +50,14 @@ cleanup() {
 }
 trap cleanup EXIT
 mkdir -p "$stage/gen" "$stage/classes" "$stage/dex"
-"$tools_dir/aapt2" compile --dir "$source_dir/res" -o "$stage/resources.zip"
+source "$project_dir/shizuku/variant.sh" "${1:-}" acc
+"$tools_dir/aapt2" compile --dir "$resource_dir" -o "$stage/resources.zip"
 # Both editions share widget layouts and dialog motion resources.
 widget_res="$project_dir/shizuku/app/src/main/res"
 "$tools_dir/aapt2" compile "$widget_res/layout/care_widget.xml" "$widget_res/layout/care_widget_compact.xml" \
     "$widget_res/drawable/widget_background.xml" "$widget_res/xml/care_widget.xml" \
     "$widget_res/anim/motion_dialog_in.xml" "$widget_res/anim/motion_dialog_out.xml" "$widget_res/values/motion.xml" -o "$stage/widgets.zip"
-"$tools_dir/aapt2" link --manifest "$source_dir/AndroidManifest.xml" \
+"$tools_dir/aapt2" link "${manifest_options[@]}" \
     -I "$android_jar" -A "$theme_source/assets" --java "$stage/gen" -o "$stage/resources.apk" "$stage/resources.zip" "$stage/widgets.zip"
 
 sources=()
@@ -56,7 +65,7 @@ while IFS= read -r -d '' source_file; do sources+=("$source_file"); done \
     < <(find "$source_dir/java" "$theme_source/java/io/github/rootleaf/ui" "$stage/gen" -name '*.java' -print0)
 while IFS= read -r -d '' file; do sources+=("$file"); done \
     < <(find "$project_dir/shizuku/app/src/main/java/io/local/rootward/analysis" -name '*.java' -print0)
-for type in AnalysisTools Archive Reading BatteryWidget BatteryHealthActivity DisplayLayout LongTerm AccessoryTrial BatteryAnalysis SessionSeries SessionStats UsageWindow ThresholdPace CareEvent ChargePhase; do
+for type in CareSurface PlannerDraft HistoryBackup HistoryBackupFormat HistoryBackupStore AnalysisTools Archive Reading BatteryWidget BatteryHealthActivity CareTrendsActivity TrendHistory TrendChart CarePlannerActivity CareForecast DisplayLayout LongTerm AccessoryTrial BatteryAnalysis SessionSeries SessionStats UsageWindow ThresholdPace CareEvent ChargePhase; do
     sources+=("$project_dir/shizuku/app/src/main/java/io/local/rootward/shizuku/$type.java")
 done
 javac -encoding UTF-8 --release 8 -g:source,lines -cp "$android_jar" -d "$stage/classes" "${sources[@]}"
@@ -72,6 +81,10 @@ jar cf "$stage/classes.jar" -C "$stage/classes" .
 # The signing password and key stay outside the project, including on source-only exports.
 key_path="$signing_dir/accpanel.p12"
 pass_path="$signing_dir/passphrase"
+if [[ "${ROOTWARD_REQUIRE_ORIGINAL:-0}" == 1 && ( ! -f "$key_path" || ! -f "$pass_path" ) ]]; then
+    echo "Set ACC_SIGNING_DIR to the original signing directory to build an in-place update." >&2
+    exit 1
+fi
 if [[ ! -f "$key_path" || ! -f "$pass_path" ]]; then
     mkdir -p -m 700 "$signing_dir"
     if ! mkdir "$signing_dir/.initializing" 2>/dev/null; then
@@ -100,5 +113,13 @@ fi
     --out "$stage/signed.apk" "$stage/aligned.apk"
 "$tools_dir/zipalign" -c 4 "$stage/signed.apk"
 "$tools_dir/apksigner" verify --verbose "$stage/signed.apk"
+if [[ "${ROOTWARD_REQUIRE_ORIGINAL:-0}" == 1 ]]; then
+    expected_certificate=5ba3cfd2ea2bc2a4764783f97d281f6cc462b08ec008c9199ea226dcb66f7002
+    certificate=$("$tools_dir/apksigner" verify --print-certs "$stage/signed.apk" | awk '/certificate SHA-256 digest:/ {print $NF}')
+    if [[ "$certificate" != "$expected_certificate" ]]; then
+        echo "Certificate differs from the published Rootward signing certificate." >&2
+        exit 1
+    fi
+fi
 mv -f "$stage/signed.apk" "$build_dir/Rootward.apk"
 echo "$build_dir/Rootward.apk"

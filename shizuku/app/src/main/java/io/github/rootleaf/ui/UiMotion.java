@@ -27,13 +27,17 @@ public final class UiMotion {
         view.setTranslationX(0f);
         view.setTranslationY(0f);
         if (!enabled(view)) return;
+        boolean flat = PerformanceMode.enabled(view.getContext());
         float density = view.getResources().getDisplayMetrics().density;
-        if (direction == 0) view.setTranslationY(6f * density);
-        else {
+        if (direction == 0) {
+            view.setTranslationY((flat ? 3f : 6f) * density);
+            view.animate().translationY(0f);
+        } else {
             int layout = view.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL ? -1 : 1;
-            view.setTranslationX(layout * Integer.signum(direction) * 12f * density);
+            view.setTranslationX(layout * Integer.signum(direction) * (flat ? 6f : 12f) * density);
+            view.animate().translationX(0f);
         }
-        view.animate().translationX(0f).translationY(0f).setDuration(170)
+        view.animate().setDuration(flat ? 105 : 170)
                 .setInterpolator(EASE_OUT).start();
     }
 
@@ -41,7 +45,7 @@ public final class UiMotion {
     public static void resize(View section) {
         if (!(section.getParent() instanceof ViewGroup)) return;
         ViewGroup group = (ViewGroup) section.getParent();
-        if (!group.isLaidOut() || !enabled(group)) return;
+        if (!group.isLaidOut() || !enabled(group) || PerformanceMode.enabled(section.getContext())) return;
         ChangeBounds bounds = new ChangeBounds();
         for (int i = 0; i < group.getChildCount(); i++) bounds.addTarget(group.getChildAt(i));
         // A disappearing Fade temporarily makes a GONE view visible, which breaks rapid toggles.
@@ -55,8 +59,14 @@ public final class UiMotion {
         resize(section);
         section.animate().cancel();
         section.setAlpha(1f);
+        section.setTranslationY(0f);
         section.setVisibility(target);
         if (open && enabled(section)) {
+            if (PerformanceMode.enabled(section.getContext())) {
+                // A whole expanded card should not need an intermediate alpha layer.
+                enter(section, 0);
+                return;
+            }
             section.setAlpha(0.45f);
             section.animate().alpha(1f).setDuration(125).setInterpolator(EASE_OUT).start();
         }

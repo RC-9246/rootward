@@ -7,6 +7,11 @@ export TZ=UTC
 project_dir="$(cd "$(dirname "$0")" && pwd)"
 source_dir="$project_dir/app/src/main"
 build_dir="$project_dir/build"
+case "${1:-}" in
+    --preview) build_dir="$build_dir/preview" ;;
+    "") ;;
+    *) echo "Usage: $0 [--preview]" >&2; exit 2 ;;
+esac
 sdk_dir="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
 if [[ -z "$sdk_dir" ]]; then
     for candidate in /opt/homebrew/share/android-commandlinetools "$HOME/Library/Android/sdk" "$HOME/Android/Sdk"; do
@@ -31,6 +36,9 @@ if [[ -f "$project_dir/../app/src/main/java/io/local/accpanel/AccBackend.java" ]
     source_root="$(cd "$project_dir/.." && pwd)"
 fi
 signing_dir="${ACC_SIGNING_DIR:-$source_root/../signing}"
+if [[ "${1:-}" == --preview ]]; then
+    signing_dir="${ACC_SIGNING_DIR:-$source_root/../signing-preview}"
+fi
 init_lock=""
 cleanup() {
     rm -rf "$stage"
@@ -38,11 +46,12 @@ cleanup() {
 }
 trap cleanup EXIT
 mkdir -p "$stage/gen" "$stage/classes" "$stage/dex"
-"$tools_dir/aapt2" compile --dir "$source_dir/res" -o "$stage/resources.zip"
-"$tools_dir/aapt2" link --manifest "$source_dir/AndroidManifest.xml" \
+source "$project_dir/variant.sh" "${1:-}" shizuku
+"$tools_dir/aapt2" compile --dir "$resource_dir" -o "$stage/resources.zip"
+"$tools_dir/aapt2" link "${manifest_options[@]}" \
     -I "$android_jar" -A "$source_dir/assets" --java "$stage/gen" -o "$stage/resources.apk" "$stage/resources.zip"
 
-dependencies="$build_dir/deps"
+dependencies="$project_dir/build/deps"
 mkdir -p "$dependencies"
 jars=()
 while read -r name digest; do
@@ -115,6 +124,10 @@ cp "$project_dir/desugar-licenses/"*.txt "$stage/dex/assets/desugar-licenses/"
 # The signing password and key stay outside the project, including on source-only exports.
 key_path="$signing_dir/accpanel.p12"
 pass_path="$signing_dir/passphrase"
+if [[ "${ROOTWARD_REQUIRE_ORIGINAL:-0}" == 1 && ( ! -f "$key_path" || ! -f "$pass_path" ) ]]; then
+    echo "Set ACC_SIGNING_DIR to the original signing directory to build an in-place update." >&2
+    exit 1
+fi
 if [[ ! -f "$key_path" || ! -f "$pass_path" ]]; then
     mkdir -p -m 700 "$signing_dir"
     if ! mkdir "$signing_dir/.initializing" 2>/dev/null; then
@@ -143,5 +156,13 @@ fi
     --out "$stage/signed.apk" "$stage/aligned.apk"
 "$tools_dir/zipalign" -c 4 "$stage/signed.apk"
 "$tools_dir/apksigner" verify --verbose "$stage/signed.apk"
-mv -f "$stage/signed.apk" "$build_dir/Rootward-Shizuku-1.9.apk"
-echo "$build_dir/Rootward-Shizuku-1.9.apk"
+if [[ "${ROOTWARD_REQUIRE_ORIGINAL:-0}" == 1 ]]; then
+    expected_certificate=5ba3cfd2ea2bc2a4764783f97d281f6cc462b08ec008c9199ea226dcb66f7002
+    certificate=$("$tools_dir/apksigner" verify --print-certs "$stage/signed.apk" | awk '/certificate SHA-256 digest:/ {print $NF}')
+    if [[ "$certificate" != "$expected_certificate" ]]; then
+        echo "Certificate differs from the published Rootward signing certificate." >&2
+        exit 1
+    fi
+fi
+mv -f "$stage/signed.apk" "$build_dir/Rootward-Shizuku-2.1.apk"
+echo "$build_dir/Rootward-Shizuku-2.1.apk"

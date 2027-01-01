@@ -9,6 +9,8 @@ import android.content.SharedPreferences;
 import android.os.Build;
 import android.service.quicksettings.Tile;
 import android.service.quicksettings.TileService;
+import io.github.rootleaf.ui.CareLanguage;
+import io.github.rootleaf.ui.ThemePack;
 
 /** A passive status tile. Users choose any charging change inside the unlocked activity. */
 public final class CareTile extends TileService {
@@ -23,6 +25,8 @@ public final class CareTile extends TileService {
     if (!listening) {
       IntentFilter filter = new IntentFilter(Intent.ACTION_BATTERY_CHANGED);
       filter.addAction(WatchService.UPDATE);
+      filter.addAction(ThemePack.APPEARANCE_CHANGED);
+      filter.addAction(android.app.AlarmManager.ACTION_NEXT_ALARM_CLOCK_CHANGED);
       if (Build.VERSION.SDK_INT >= 33) registerReceiver(updates, filter, Context.RECEIVER_NOT_EXPORTED);
       else registerReceiver(updates, filter);
       listening = true;
@@ -44,23 +48,26 @@ public final class CareTile extends TileService {
     SharedPreferences prefs = ObserverApp.prefs(this);
     Reading reading = Reading.now(this);
     boolean monitoring = prefs.getBoolean("watch", false);
-    int phase = prefs.getInt("phase", ChargePhase.FILL);
+    int phase = ChargeSafety.phase(prefs, reading);
+    ResumeGuard guard = ChargeSafety.check(prefs, reading);
+    boolean en = CareLanguage.english(this);
     String status;
-    if (!monitoring) status = "记录已停";
-    else if (reading == null || reading.level < 0) status = "等待电池读数";
-    else if (reading.healthHold(prefs)) status = "电池健康保护";
-    else if (HardwareCruise.hot(prefs.getBoolean("thermal", false), reading.temp, prefs.getInt("heat", 40))) status = "高温保护";
-    else if (reading.temp == Integer.MIN_VALUE) status = "等待温度读数";
-    else if (BoostPlan.permits(prefs, reading.time, phase, reading.level, reading.temp, false))
-      status = "预约目标 " + BoostPlan.target(prefs) + "%";
-    else if (phase == ChargePhase.WAIT) status = "等待回落到 " + prefs.getInt("low", 50) + "%";
-    else status = "目标 " + prefs.getInt("high", 75) + "%";
+    if (!monitoring) status = en ? "Recording off" : "记录已停";
+    else if (!WatchService.running) status = en ? "Service pending" : "等待记录服务";
+    else if (!guard.allowed()) status = guard.label(en);
+    else if (ClimatePlan.validAlarm(this, prefs)
+        && BoostPlan.permits(prefs, reading.time, phase, reading.level, reading.temp, false))
+      status = (en ? "Planned " : "预约目标 ") + BoostPlan.target(prefs) + "%";
+    else if (phase == ChargePhase.WAIT)
+      status = (en ? "Wait for " : "等待回落到 ") + prefs.getInt("low", 50) + "%";
+    else status = (en ? "Target " : "目标 ") + prefs.getInt("high", 75) + "%";
     String level = reading != null && reading.level >= 0 ? reading.level + "% · " : "";
     String detail = level + status;
-    tile.setState(monitoring ? Tile.STATE_ACTIVE : Tile.STATE_INACTIVE);
-    tile.setLabel(Build.VERSION.SDK_INT >= 29 ? "归根" : "归根 · " + status);
+    String name = en ? "Rootward" : "归根";
+    tile.setState(monitoring && WatchService.running ? Tile.STATE_ACTIVE : Tile.STATE_INACTIVE);
+    tile.setLabel(Build.VERSION.SDK_INT >= 29 ? name : name + " · " + status);
     if (Build.VERSION.SDK_INT >= 29) tile.setSubtitle(detail);
-    tile.setContentDescription("归根 · " + detail + "，打开补电计划");
+    tile.setContentDescription(name + " · " + detail + (en ? ". Open top-up plan" : "，打开补电计划"));
     tile.updateTile();
   }
 

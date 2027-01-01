@@ -19,7 +19,7 @@ cleanup() {
 }
 trap cleanup EXIT
 mkdir "$stage/classes"
-javac -encoding UTF-8 --release 8 -cp "$platform" -d "$stage/classes" "$src/analysis/WakeStats.java" \
+javac -encoding UTF-8 --release 8 -cp "$platform" -d "$stage/classes" "$src/analysis/TemperatureReading.java" "$src/analysis/WakeStats.java" \
     "$src"/shizuku/{BatteryAnalysis,ThresholdPace,UsageWindow,SessionSeries,SessionStats,LongTerm,OutletClient,HaSwitch,ShellyPlug,OutletPolicy}.java \
     "$tests"/{LongTermDeviceTest,ShellyDeviceTest}.java
 jar cf "$stage/classes.jar" -C "$stage/classes" .

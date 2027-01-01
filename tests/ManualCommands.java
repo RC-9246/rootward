@@ -8,11 +8,14 @@ import java.nio.file.Paths;
 /** Generate the real installer commands for tests in an isolated toybox directory. */
 public class ManualCommands {
     private static String pluginBody;
+    private static boolean host;
 
     public static void main(String[] args) throws Exception {
         String plugin = new String(Files.readAllBytes(Paths.get(args[0])), StandardCharsets.UTF_8);
         pluginBody = plugin.replace("'", "'\\''");
         Path target = Paths.get(args[1]);
+        host = args.length == 3 && "--host".equals(args[2]);
+        save(target.resolve("disable"), StrictHold.command(false, null, false));
         save(target.resolve("enable"), StrictHold.command(true, plugin, true));
         save(target.resolve("resume"), StrictHold.manualCommand(true, plugin));
         save(target.resolve("cancel"), StrictHold.manualCommand(false, null));
@@ -38,8 +41,13 @@ public class ManualCommands {
         s = s.replace("/data/adb/vr25/acc-data", "$fixture/data")
                 .replace("/dev/.vr25/acc/", "$fixture/runtime/")
                 .replace("/dev/.vr25", "$fixture/vr25")
+                .replace("/dev/freezer/", "$fixture/freezer/")
+                .replace("/sys/fs/cgroup", "$fixture/cgroup")
                 .replace("/sys/class/power_supply/", "$fixture/hardware/")
                 .replace("/proc/\"$daemon_pid\"/cmdline", "\"$fixture/cmdline\"");
+        if (host) s = s.replace(". \"$plugin\"", "load_fixture_plugin")
+                .replace("/proc/\"$pid\"/status", "\"$fixture/proc-status\"")
+                .replace("/system/bin/sh -n", "bash -n");
         Files.write(target, s.replace("__TEST_SIGNED_BODY__", pluginBody).getBytes(StandardCharsets.UTF_8));
     }
 }

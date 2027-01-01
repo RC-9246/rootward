@@ -4,6 +4,8 @@
 
 ## 配置
 
+下面的示例使用正式版。预览版请将广播动作换成 `io.local.rootward.shizuku.preview.POLICY_CHANGED`，查询地址换成 `content://io.local.rootward.shizuku.preview.automation/v1/state`。接收方只订阅一个版本，避免多套策略同时操作插座。
+
 1. 在归根「本机记录 → 连接本机自动化应用」中填写接收方的 Android 包名，保存并开启记录。以常见 Tasker 发行版为例，包名为 `net.dinglisch.android.taskerm`，请以实际安装版本为准。
 2. 在接收方监听广播动作 `io.local.rootward.shizuku.POLICY_CHANGED`。在 Tasker 中可使用系统的「收到 Intent」事件。广播定向发送给所填包名，没有载荷；收到后查询最新状态。策略改变和持续监测期间都会发通知。
 3. 查询 `content://io.local.rootward.shizuku.automation/v1/state`。在 Tasker 中可使用「SQL 查询 → Table URI」，投影填 `request`，选择条件、参数、排序留空。可先把查询值显示在通知中核对，再配置对应插座动作。[Tasker 的 Intent 事件](https://tasker.joaoapps.com/userguide/en/intents.html) · [Tasker 的 Table URI 查询](https://tasker.joaoapps.com/userguide/en/help/ah_sql_query.html)

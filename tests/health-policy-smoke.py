@@ -9,6 +9,7 @@ import time
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("serial", help="emulator-NNNN")
+    parser.add_argument("--preview", action="store_true", help="Check the side-by-side preview provider")
     args = parser.parse_args()
     if not re.fullmatch(r"emulator-\d+", args.serial):
         parser.error("Use a dedicated emulator.")
@@ -18,7 +19,8 @@ def main():
             ["adb", "-s", args.serial, *arguments], timeout=30, text=True
         ).strip()
 
-    uri = "content://io.local.rootward.shizuku.automation/v1/state"
+    application_id = "io.local.rootward.shizuku" + (".preview" if args.preview else "")
+    uri = "content://" + application_id + ".automation/v1/state"
 
     def observe():
         return adb("shell", "content", "query", "--uri", uri)

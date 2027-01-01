@@ -30,6 +30,12 @@ public final class ChargePhaseTest {
     int fill = ChargePhase.sample(wait, 50, LOW, HIGH);
     expect(fill, ChargePhase.FILL, "at exact lower limit");
     expect(ChargePhase.sample(fill, 68, LOW, HIGH), fill, "resume until original cap");
+    for (int missing : new int[]{-1, 101, Integer.MIN_VALUE}) {
+      expect(ChargePhase.sample(manual, missing, LOW, HIGH), manual, "sampling never grants or cancels");
+      int cancelled = ChargePhase.toggleManual(manual, missing, LOW, HIGH);
+      expect(cancelled, wait, "explicit cancellation while unknown");
+      expect(ChargePhase.sample(cancelled, 61, LOW, HIGH), wait, "no replay after recovery");
+    }
     System.out.println("ChargePhase tests passed");
   }
 }

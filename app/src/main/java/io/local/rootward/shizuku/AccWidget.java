@@ -3,7 +3,7 @@ package io.local.rootward.shizuku;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.text.format.DateUtils;
+import io.github.rootleaf.ui.CareLanguage;
 import io.local.accpanel.AccBackend;
 import io.local.accpanel.MainActivity;
 import io.local.accpanel.R;
@@ -11,7 +11,7 @@ import io.local.accpanel.R;
 public final class AccWidget extends BatteryWidget {
   public AccWidget() {
     super(R.layout.care_widget, R.layout.care_widget_compact, R.id.widget_open, R.id.widget_background, R.id.widget_level,
-        R.id.widget_state, R.id.widget_refresh);
+        R.id.widget_state, R.id.widget_note, R.id.widget_refresh, R.id.widget_health, R.id.widget_trends);
   }
 
   public static final String CONTROLS = "io.local.accpanel.widget.CONTROLS";
@@ -34,13 +34,20 @@ public final class AccWidget extends BatteryWidget {
 
   @Override Content content(Context c, Reading r) {
     SharedPreferences p = c.getSharedPreferences(SNAPSHOT, Context.MODE_PRIVATE);
+    boolean en = CareLanguage.english(c);
     String level = r != null && r.level >= 0 ? r.level + "%" : "—";
+    String temp = r == null ? "—" : r.temperature();
     long at = p.getLong("at", 0);
-    String range = at > 0 ? "ACC " + p.getString("range", "—") : "ACC 阈值待核实";
-    String verified = at > 0 ? " · " + DateUtils.formatDateTime(c, at,
-        DateUtils.FORMAT_SHOW_DATE | DateUtils.FORMAT_SHOW_TIME) + " 读回" : "";
-    return new Content(level + " · " + (r == null ? "—" : r.temperature()), range + verified + "\n"
-        + (r == null ? "等待电池读数" : r.state()), level, at > 0 ? "上次读回 " + range : range);
+    String range = p.getString("range", "");
+    String last = en ? "ACC limits unverified" : "ACC 阈值待核实";
+    String compact = last;
+    if (at > 0 && at <= System.currentTimeMillis() && !range.isEmpty()) {
+      if (en) range = range.replace("（超出电量范围）", " (out of range)");
+      last = (en ? "ACC read " : "ACC 读回 ") + range + " · " + clock(at);
+      compact = (en ? "Last ACC " : "上次读回 ACC ") + range;
+    }
+    String fault = systemFault(r, en);
+    return new Content(level + "   " + temp, systemLine(r, en), last, level, fault.isEmpty() ? compact : fault);
   }
 
   @Override Intent open(Context c) {

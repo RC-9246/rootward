@@ -6,11 +6,11 @@ import android.content.Intent;
 public final class PowerWidget extends BatteryWidget {
   public PowerWidget() {
     super(R.layout.care_widget, R.layout.care_widget_compact, R.id.widget_open, R.id.widget_background, R.id.widget_level,
-        R.id.widget_state, R.id.widget_refresh);
+        R.id.widget_state, R.id.widget_note, R.id.widget_refresh, R.id.widget_health, R.id.widget_trends);
   }
 
   @Override Content content(Context c, Reading r) {
-    return power(r);
+    return power(c, r);
   }
 
   @Override Intent open(Context c) {

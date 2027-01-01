@@ -81,6 +81,8 @@ sleep() {
       expired) clock 1900001800 2800;;
       target) echo 90 > "$battCapacity";;
       fault) echo Overheat > "$fixture/health";;
+      badtemp) echo -9999 > "$temp";;
+      lost) rm "$fixture/health";;
       baseline) rootward_trip_clear "$record"; echo 50 > "$battCapacity";;
     esac
   fi
@@ -93,6 +95,16 @@ cmd_batt() { :; }
 _ge_cooldown_cap() { return 0; }
 chgStatusCode=1
 poll() { ctrl_charging 2>/dev/null; set +x; }
+# An unreadable capacity during an ordinary upward phase must not bypass the
+# ceiling. A simultaneous thermal stop can skip ACC's capacity predicate.
+level 50; poll; yes_ test -f "$fixture/charging"
+level 58; poll; yes_ test -f "$fixture/charging"
+echo bogus > "$battCapacity"; poll; no_ test -f "$fixture/charging"
+level 50; poll; yes_ test -f "$fixture/charging"
+rm "$dir/seen-health-1"; echo Overheat > "$fixture/health"; echo 510 > "$temp"
+poll; no_ test -f "$fixture/charging"
+rm "$fixture/health"; echo 320 > "$temp"; poll; no_ test -f "$fixture/charging"
+echo Good > "$fixture/health"; poll; yes_ test -f "$fixture/charging"; rm "$fixture/charging"
 # Start while filling; cross 75 and disconnect/reconnect. The original hold
 # latches. A new daemon process on the same boot sees the identical request.
 level 61; no_ test -e "$hold"
@@ -115,18 +127,30 @@ poll; yes_ test -f "$fixture/charging"; no_ test -e "$hold"; no_ test -d "$recor
 # Original manual and scheduled one-shots can also be canceled in ACC's wait.
 level 75; level 64
 for kind in manual scheduled; do
-  for action in ordinary hot; do
+  for action in ordinary hot fault badtemp lost; do
+    echo Good > "$fixture/health"
     if [ "$kind" = manual ]; then echo 75 > "$dir/resume-once"
     else touch "$dir/plan-$(date +%s)-50-75.legacy"; fi
     echo 320 > "$temp"; rm -f "$fixture/charging"; touch "$TMPDIR/.forceoff.test"
     echo "$action" > "$fixture/resume-edge"; poll; no_ test -f "$fixture/charging"
+    no_ test -f "$fixture/resume-edge"; yes_ test -f "$hold"
     rm -f "$dir/resume-once" "$dir"/plan-*
   done
 done
-echo 320 > "$temp"
+echo Good > "$fixture/health"; echo 320 > "$temp"
 for kind in manual scheduled; do
   if [ "$kind" = manual ]; then echo 75 > "$dir/resume-once"
   else touch "$dir/plan-$(date +%s)-50-75.legacy"; fi
+  poll; yes_ test -f "$fixture/charging"
+  echo Overvoltage > "$fixture/health"; poll; no_ test -f "$fixture/charging"
+  rm "$fixture/health"; poll; no_ test -f "$fixture/charging"
+  echo Unknown > "$fixture/health"; poll; no_ test -f "$fixture/charging"
+  echo Good > "$fixture/health"
+  for heat in -100 -9999 0 unknown; do
+    echo "$heat" > "$temp"; yes_ _ge_pause_cap; no_ _le_resume_cap
+  done
+  (temp="$TMPDIR/.dummy-temp"; echo 250 > "$temp"; no_ _le_resume_cap; yes_ _ge_pause_cap)
+  echo 320 > "$temp"; poll; yes_ test -f "$fixture/charging"
   touch "$fixture/charging" "$fixture/cancel-during-pulse"; cooldownRatio=(1 9); poll
   no_ test -f "$fixture/charging"; yes_ test -f "$hold"; rm "$fixture/cancel-during-pulse"; cooldownRatio=()
 done
@@ -176,7 +200,8 @@ echo 'capacity=(5 50 50 75 false false)' >> "$config"; level 66
 reset_trip; echo 'temperature=(35 50 45r 55)' >> "$config"; level 66; no_ test -d "$record"
 echo 'temperature=(35 50 45 55)' >> "$config"; level 66
 reset_trip; sed 's/ 1$/ 0/' "$record/request" > "$record/mod"; mv "$record/mod" "$record/request"
-rm "$fixture/health"; yes_ _le_resume_cap # device without independent health
+# A fresh device with no prior health node can still use its real thermistor.
+rm "$fixture/health" "$dir/seen-health-1"; yes_ _le_resume_cap
 echo 'Cold' > "$fixture/health"; no_ _le_resume_cap
 rm "$fixture/health"; no_ _le_resume_cap
 mkdir -p "$fixture/status-gauge"; battStatus="$fixture/status-gauge/status"

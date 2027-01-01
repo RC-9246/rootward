@@ -41,6 +41,7 @@ final class SessionStats {
       }
     }
     if (older.percent != SessionSeries.UNKNOWN && newer.percent != SessionSeries.UNKNOWN
+        && Math.abs(newer.percent - older.percent) <= 5
         && older.interactive == newer.interactive) {
       int net = newer.percent - older.percent;
       if (older.interactive == 1) interactive.add(dt, net);

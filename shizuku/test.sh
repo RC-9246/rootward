@@ -3,6 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 mkdir -p build/tests
 javac -encoding UTF-8 --release 8 -d build/tests \
+  app/src/main/java/io/local/rootward/analysis/TemperatureReading.java \
   app/src/main/java/io/local/rootward/shizuku/{ChargePhase,ChargeBehaviour,SystemBattery,SupplyReport,NativeLimits,UsageWindow,HardwareCruise}.java \
   tests/{ChargePhaseTest,ChargeBehaviourTest,SupplyReportTest,NativeLimitsTest,UsageWindowTest,HardwareCruiseTest}.java
 java -cp build/tests io.local.rootward.shizuku.ChargePhaseTest
@@ -56,3 +57,14 @@ javac -encoding UTF-8 --release 8 -d build/tests \
   app/src/main/java/io/local/rootward/analysis/CycleReport.java \
   app/src/main/java/io/local/rootward/shizuku/OemPolicy.java tests/CareExtensionsTest.java
 java -cp build/tests io.local.rootward.shizuku.CareExtensionsTest
+
+javac -encoding UTF-8 --release 8 -cp build/tests -d build/tests \
+  app/src/main/java/io/local/rootward/shizuku/{CareForecast,TrendHistory,ResumeGuard,PlannerDraft}.java \
+  tests/{CareForecastTest,TrendHistoryTest,ResumeGuardTest,PlannerDraftTest}.java
+java -cp build/tests io.local.rootward.shizuku.CareForecastTest
+java -cp build/tests io.local.rootward.shizuku.TrendHistoryTest
+java -cp build/tests io.local.rootward.shizuku.ResumeGuardTest
+java -cp build/tests io.local.rootward.shizuku.PlannerDraftTest
+javac -encoding UTF-8 --release 8 -d build/tests \
+  app/src/main/java/io/github/rootleaf/ui/DockGesture.java tests/DockGestureTest.java
+java -cp build/tests io.github.rootleaf.ui.DockGestureTest

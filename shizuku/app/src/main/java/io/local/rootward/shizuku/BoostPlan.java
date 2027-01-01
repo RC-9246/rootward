@@ -9,6 +9,7 @@ import java.util.Locale;
 /** Preference access is shared by the UI, foreground observer and optional driver. */
 final class BoostPlan {
   static final String START = "boostStart";
+  static final String REACHED = "boostReachedBetweenSamples";
   static final String ANNOUNCED = "boostAnnounced";
   static final int NOTICE = 36;
   private static final DateTimeFormatter CLOCK = DateTimeFormatter.ofPattern("MM-dd HH:mm", Locale.CHINA);
@@ -20,7 +21,11 @@ final class BoostPlan {
   }
   static BoostWindow.Stage stage(SharedPreferences p, long now, int phase, int level) {
     int lo = p.getInt("low", 50), hi = p.getInt("high", 75), hot = p.getInt("heat", 40);
+    long at = start(p);
+    if (at > 0 && p.getLong(REACHED, 0) == at) return BoostWindow.Stage.FINISHED;
     if (departure(p)) {
+      if (at <= 0 || target(p) < hi || target(p) > 100 || end(p) - at > 6 * BoostWindow.HOUR)
+        return BoostWindow.Stage.FINISHED;
       boolean open = DepartureTiming.open(start(p), end(p), now, target(p), level,
           sameLimits(p, lo, hi, hot) && phase != ChargePhase.MANUAL);
       return open ? BoostWindow.Stage.OPEN : BoostWindow.Stage.FINISHED;
@@ -53,11 +58,11 @@ final class BoostPlan {
     return edit.remove(ClimatePlan.ALARM_OWNER).remove(DeparturePlan.END).remove(DeparturePlan.TARGET).remove(DeparturePlan.OWNER)
         .putLong(START, at).putInt("boostLow", p.getInt("low", 50))
         .putInt("boostHigh", p.getInt("high", 75)).putInt("boostHeat", p.getInt("heat", 40))
-        .remove(ANNOUNCED);
+        .remove(ANNOUNCED).remove(REACHED);
   }
   static SharedPreferences.Editor clear(SharedPreferences.Editor edit) {
     return edit.remove(ClimatePlan.ALARM_OWNER).remove(START).remove(DeparturePlan.END).remove(DeparturePlan.TARGET).remove(DeparturePlan.OWNER)
         .remove(WeeklyPlan.FROM_RULE).remove("boostLow").remove("boostHigh").remove("boostHeat")
-        .remove(ANNOUNCED);
+        .remove(ANNOUNCED).remove(REACHED);
   }
 }

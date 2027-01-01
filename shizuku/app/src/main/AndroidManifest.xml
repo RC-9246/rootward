@@ -1,5 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.local.rootward.shizuku"
-    android:versionCode="16" android:versionName="1.9">
+    android:versionCode="18" android:versionName="2.1">
     <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="37"/>
     <queries>
         <package android:name="moe.shizuku.privileged.api"/>
@@ -23,24 +23,26 @@
             android:multiprocess="false"/>
         <provider android:name=".AutomationSignal" android:authorities="io.local.rootward.shizuku.automation"
             android:exported="true" android:grantUriPermissions="false"/>
-        <activity android:name=".BatteryHealthActivity" android:label="电池健康详情" android:exported="false"/>
+        <activity android:name="io.local.rootward.shizuku.CareTrendsActivity" android:label="@string/care_trends" android:exported="false"/>
+        <activity android:name="io.local.rootward.shizuku.CarePlannerActivity" android:label="@string/care_planner" android:exported="false"/>
+        <activity android:name=".BatteryHealthActivity" android:label="@string/battery_health" android:exported="false"/>
         <activity android:name=".MainActivity" android:exported="true"
             android:windowSoftInputMode="adjustResize"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity>
-        <service android:name=".CareTile" android:label="归根" android:icon="@drawable/ic_qs_battery"
+        <service android:name=".CareTile" android:label="@string/app_name" android:icon="@drawable/ic_qs_battery"
             android:exported="true" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter>
         </service>
-        <receiver android:name=".PowerWidget" android:label="归根 · 电池端功率" android:exported="false">
+        <receiver android:name=".PowerWidget" android:label="@string/widget_power" android:exported="false">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
                 <action android:name="io.github.rootleaf.ui.action.APPEARANCE_CHANGED"/>
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/care_widget"/>
         </receiver>
-        <receiver android:name=".CareWidget" android:label="归根 · 电池养护" android:exported="false">
+        <receiver android:name=".CareWidget" android:label="@string/widget_care" android:exported="false">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
                 <action android:name="io.github.rootleaf.ui.action.APPEARANCE_CHANGED"/>

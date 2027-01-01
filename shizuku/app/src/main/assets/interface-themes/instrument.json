@@ -1,29 +1,29 @@
 {
   "id": "instrument",
   "name": "专业仪表",
-  "radius": 8,
-  "titleSize": 25,
-  "font": "monospace",
+  "radius": 20,
+  "titleSize": 28,
+  "font": "sans-serif-medium",
   "day": {
-    "page": "#EAF0ED",
-    "surface": "#F8FBF9",
-    "ink": "#182D25",
-    "muted": "#486052",
-    "rule": "#B8CAC0",
-    "leafAccent": "#195D40",
-    "rootAccent": "#854726",
-    "leafSoft": "#DCECE2",
-    "rootSoft": "#F0E3D9"
+    "page": "#EAF1F5",
+    "surface": "#FFFFFF",
+    "ink": "#0B2431",
+    "muted": "#405967",
+    "rule": "#C3D4DD",
+    "leafAccent": "#005C7E",
+    "rootAccent": "#005C7E",
+    "leafSoft": "#DAF1F8",
+    "rootSoft": "#DAF1F8"
   },
   "night": {
-    "page": "#101814",
-    "surface": "#19231D",
-    "ink": "#E2F4E7",
-    "muted": "#B0C5B4",
-    "rule": "#34473B",
-    "leafAccent": "#B0EDBC",
-    "rootAccent": "#F2BD98",
-    "leafSoft": "#253C2E",
-    "rootSoft": "#46352B"
+    "page": "#08131B",
+    "surface": "#11232E",
+    "ink": "#E3F7FF",
+    "muted": "#A1C2D4",
+    "rule": "#284755",
+    "leafAccent": "#60D7F7",
+    "rootAccent": "#60D7F7",
+    "leafSoft": "#153B4A",
+    "rootSoft": "#153B4A"
   }
 }

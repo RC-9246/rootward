@@ -30,7 +30,8 @@ CFG
 cat > bin/acc <<'ACC'
 #!/bin/sh
 case "$*" in
-    "-v") echo "v2023.10.16 (202310160)" ;;
+    "-v") if [ -s "$ROOTWARD_FIXTURE/version" ]; then cat "$ROOTWARD_FIXTURE/version"
+          else echo "v2023.10.16 (202310160)"; fi ;;
     "-sp "*) cat "$ROOTWARD_FIXTURE/configuration" ;;
     "-s "*) printf '%s\n' "$*" >> "$ROOTWARD_FIXTURE/settings-written"
         if [ ! -e "$ROOTWARD_FIXTURE/mismatch" ]; then
@@ -56,7 +57,12 @@ printf '%s\n' "$2" | sed \
     -e 's|/dev/.vr25/acc/|"$ROOTWARD_FIXTURE/runtime/"|g' \
     -e 's|/data/adb/vr25/acc-data|"$ROOTWARD_FIXTURE/data"|g' | /bin/sh
 SU
-chmod +x bin/acc bin/su
+cat > bin/date <<'CLOCK'
+#!/bin/sh
+if [ "$1" = +%s ] && [ -s "$ROOTWARD_FIXTURE/wall" ]; then cat "$ROOTWARD_FIXTURE/wall"
+else /bin/date "$@"; fi
+CLOCK
+chmod +x bin/acc bin/su bin/date
 export PATH="$ROOTWARD_FIXTURE/bin:$PATH"
 src="$project/app/src/main/java/io/local/accpanel"
 javac -d classes "$src/StrictHold.java" "$src/CareProfile.java" "$src/AccBackend.java" "$project/tests/AccReadbackTest.java"

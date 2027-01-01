@@ -130,7 +130,7 @@ final class Archive extends SQLiteOpenHelper {
     v.put("plugged", r.plug);
     v.put("status", r.status);
     v.put("policy_allow", policyAllows ? 1 : 0);
-    v.put("interactive", r.interactive ? 1 : 0);
+    if (r.interactiveKnown) v.put("interactive", r.interactive ? 1 : 0);
     if (r.chargeUah > 0) v.put("charge_uah", r.chargeUah);
     SQLiteDatabase db = getWritableDatabase();
     db.beginTransaction();

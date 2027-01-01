@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">归根 · Shizuku</string>
+    <string name="app_name">Rootward · Shizuku</string>
     <color name="icon_background">#1B4C47</color>
     <item type="id" name="observer_scroll" />
     <color name="page">#F2F6F1</color>

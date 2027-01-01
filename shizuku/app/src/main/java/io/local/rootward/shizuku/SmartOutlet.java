@@ -9,6 +9,7 @@ import android.content.SharedPreferences;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import io.github.rootleaf.ui.CareLanguage;
 import java.io.IOException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -41,13 +42,11 @@ final class SmartOutlet {
     }
 
     String current(SharedPreferences policy) {
-      if (request.equals("allow") && policy.getBoolean(Reading.HEALTH_HOLD, false)) return "pause";
       return SystemClock.elapsedRealtime() - at > 150000
               || (until > 0
                   && (System.currentTimeMillis() >= until
                       || BoostPlan.start(policy) <= 0 || System.currentTimeMillis() < BoostPlan.start(policy)
                       || BoostPlan.end(policy) != until
-                      || policy.getBoolean("thermal", false)
                       || (!BoostPlan.departure(policy) && policy.getInt("phase", 0) != ChargePhase.WAIT)))
           ? "unknown"
           : request;
@@ -80,11 +79,16 @@ final class SmartOutlet {
 
   private static String desired(Context c) {
     SharedPreferences policy = ObserverApp.prefs(c);
-    if (ClimatePlan.coldNow(c)) return prefs(c).getBoolean("active",false) ? "pause" : "stop_during_fault";
+    Reading reading = Reading.now(c);
+    ResumeGuard guard = ChargeSafety.checkForAction(policy, reading);
     if (!prefs(c).getBoolean("active", false) || !policy.getBoolean("watch", false))
-      return policy.getBoolean(Reading.HEALTH_HOLD, false) ? "stop_during_fault" : "stop";
+      return guard.stopRequest();
+    if (guard.mustPause()) return "pause";
     Sample s = latest;
-    return s == null || (s.until > 0 && !ClimatePlan.validAlarm(c,policy)) ? "unknown" : s.current(policy);
+    if (s == null) return "unknown";
+    String request = s.current(policy);
+    return "allow".equals(request)
+        ? ChargeSafety.recheckAllow(c, policy, reading, s.until > 0) : request;
   }
 
   static synchronized void stop(Context c, Runnable finished) {
@@ -151,7 +155,7 @@ final class SmartOutlet {
           37,
           WatchNotices.builder(c, WatchService.ALERT)
               .setSmallIcon(android.R.drawable.ic_lock_idle_charging)
-              .setContentTitle("请核对充电插座")
+              .setContentTitle(CareLanguage.english(c) ? "Check the charger outlet" : "请核对充电插座")
               .setContentText(message)
               .setStyle(new Notification.BigTextStyle().bigText(message))
               .setContentIntent(open)
@@ -184,7 +188,9 @@ final class SmartOutlet {
       if (step == OutletPolicy.Step.UNCERTAIN)
         return outcome(c, "上一次断电回执不完整。请核对插座，需要时手动恢复供电。", true);
       if ("stop_during_fault".equals(request) && s.mode.equals("off") && !p.getString("owner", "").isEmpty())
-        return outcome(c, "系统曾报告电池异常，插座保持断电。请核对电池状态后按需手动恢复供电。", true);
+        return outcome(c, CareLanguage.english(c)
+            ? "Outlet still off. Check battery health, level and temperature before restoring power manually."
+            : "插座保持断电。请核对电池健康、电量和温度，满足条件后可手动恢复供电。", true);
       if (step == OutletPolicy.Step.NONE)
         return outcome(
             c,
@@ -195,9 +201,11 @@ final class SmartOutlet {
                     : ""),
             false);
       boolean on = step == OutletPolicy.Step.ON;
-      if (!on) mark(p, OutletPolicy.PENDING);
+      // A lost response may mean the action took effect. Before either
+      // direction, durably revoke automatic retries until a confirmed read.
+      mark(p, OutletPolicy.PENDING);
       if (!desired(c).equals(request)) {
-        if (!on) mark(p, "");
+        mark(p, on ? own : "");
         enqueue(c);
         return "策略已更新";
       }
@@ -278,12 +286,28 @@ final class SmartOutlet {
               reply(done, outcome(app, "插座状态未知，请稍后再检查。", true));
               return;
             }
-            if (recover && ClimatePlan.coldNow(app)) { reply(done,"正在等待有效的回温读数。"); return; }
             if (recover && s.mode.equals("off")) {
+              ResumeGuard guard = ChargeSafety.checkForAction(ObserverApp.prefs(app), Reading.now(app));
+              if (!guard.allowed()) {
+                reply(done, outcome(app, guard.message(CareLanguage.english(app)), true));
+                return;
+              }
+              if (p.getBoolean("active", false)) {
+                reply(done, CareLanguage.text(app, "请先停用联动。", "Turn off outlet automation first."));
+                return;
+              }
               CareEvents.action(app, "充电插座", "准备按用户要求恢复供电。");
               api.set(true);
               CareEvents.action(app, "充电插座", "用户通电指令已提交，待回读。");
-              s = api.read();
+              HaSwitch.State actual = api.read();
+              meter(p, actual);
+              if (!api.confirms(s, actual, true)) {
+                reply(done, outcome(app, CareLanguage.english(app)
+                    ? "Power request sent. The outlet did not confirm the change."
+                    : "通电指令已提交，插座回读尚未确认。", true));
+                return;
+              }
+              s = actual;
             }
             if (s.known() && s.mode.equals("on") && !p.getString("owner", "").isEmpty()) mark(p, "");
             reply(

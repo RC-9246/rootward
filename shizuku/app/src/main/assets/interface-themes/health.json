@@ -1,29 +1,29 @@
 {
   "id": "health",
   "name": "健康摘要",
-  "radius": 19,
-  "titleSize": 31,
-  "font": "sans-serif",
+  "radius": 24,
+  "titleSize": 28,
+  "font": "sans-serif-medium",
   "day": {
-    "page": "#F2F2F7",
+    "page": "#F7F2F5",
     "surface": "#FFFFFF",
-    "ink": "#1C1C20",
-    "muted": "#61616B",
-    "rule": "#D8D8E1",
-    "leafAccent": "#217455",
-    "rootAccent": "#985136",
-    "leafSoft": "#E4F3EB",
-    "rootSoft": "#F7E9E1"
+    "ink": "#301D2C",
+    "muted": "#655364",
+    "rule": "#E8D1DD",
+    "leafAccent": "#A91A51",
+    "rootAccent": "#A91A51",
+    "leafSoft": "#FBE4ED",
+    "rootSoft": "#FBE4ED"
   },
   "night": {
-    "page": "#111114",
-    "surface": "#242427",
-    "ink": "#F5F5F7",
-    "muted": "#B9B9C2",
-    "rule": "#45454D",
-    "leafAccent": "#81D7AE",
-    "rootAccent": "#F3BA98",
-    "leafSoft": "#233C31",
-    "rootSoft": "#433128"
+    "page": "#190F17",
+    "surface": "#291B25",
+    "ink": "#FFEFF6",
+    "muted": "#D2B6C5",
+    "rule": "#4C3342",
+    "leafAccent": "#FF92BB",
+    "rootAccent": "#FF92BB",
+    "leafSoft": "#4D2236",
+    "rootSoft": "#4D2236"
   }
 }

@@ -1,0 +1,8 @@
+<resources>
+    <string name="battery_health">电池健康详情</string>
+    <string name="care_trends">历史趋势</string>
+    <string name="care_planner">补电规划</string>
+    <string name="widget_power">归根 · 电池端功率</string>
+    <string name="widget_care">归根 · 电池养护</string>
+    <string name="app_name">归根 · Shizuku</string>
+</resources>

@@ -1,5 +1,7 @@
 package io.local.rootward.shizuku;
 
+import io.local.rootward.analysis.TemperatureReading;
+
 /** Selects a fixed driver operation for one observation. Cable state is deliberately absent. */
 final class HardwareCruise {
   static final int NONE = -1;
@@ -17,7 +19,7 @@ final class HardwareCruise {
   }
 
   static boolean hot(boolean previous, int temperature, int limit) {
-    if (temperature == Integer.MIN_VALUE) return previous;
+    if (!TemperatureReading.valid(temperature)) return previous;
     if (temperature >= limit * 10) return true;
     if (temperature <= (limit - 2) * 10) return false;
     return previous;
@@ -33,14 +35,10 @@ final class HardwareCruise {
       boolean hot) {
     if (hold == Hold.UNCERTAIN
         || (observed != ChargeBehaviour.AUTO && observed != ChargeBehaviour.INHIBITED)) return NONE;
-    if (!enabled)
-      return hold == Hold.OWNED && observed == ChargeBehaviour.INHIBITED
-          ? ChargeBehaviour.RESUME
-          : NONE;
-    if (hot || phase == ChargePhase.WAIT)
+    if (enabled && (hot || phase == ChargePhase.WAIT))
       return observed == ChargeBehaviour.AUTO ? ChargeBehaviour.ACQUIRE : NONE;
-    if (phase != ChargePhase.FILL && phase != ChargePhase.MANUAL) return NONE;
-    if (level < 0 || level > 100 || temperature == Integer.MIN_VALUE) return NONE;
+    if (enabled && phase != ChargePhase.FILL && phase != ChargePhase.MANUAL) return NONE;
+    if (hot || level < 0 || level > 100 || !TemperatureReading.valid(temperature)) return NONE;
     return hold == Hold.OWNED && observed == ChargeBehaviour.INHIBITED
         ? ChargeBehaviour.RESUME
         : NONE;

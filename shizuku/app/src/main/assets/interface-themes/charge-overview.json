@@ -1,0 +1,29 @@
+{
+  "id": "charge-overview",
+  "name": "充电一览 · 晶透",
+  "radius": 24,
+  "titleSize": 28,
+  "font": "sans-serif-medium",
+  "day": {
+    "page": "#F1F4F9",
+    "surface": "#FFFFFF",
+    "ink": "#101F36",
+    "muted": "#465C73",
+    "rule": "#D6DFE8",
+    "leafAccent": "#006959",
+    "rootAccent": "#006959",
+    "leafSoft": "#DDF5ED",
+    "rootSoft": "#DDF5ED"
+  },
+  "night": {
+    "page": "#0D121B",
+    "surface": "#19212D",
+    "ink": "#EFF5FF",
+    "muted": "#B5C3D5",
+    "rule": "#344354",
+    "leafAccent": "#77E1C2",
+    "rootAccent": "#77E1C2",
+    "leafSoft": "#1D3B36",
+    "rootSoft": "#1D3B36"
+  }
+}

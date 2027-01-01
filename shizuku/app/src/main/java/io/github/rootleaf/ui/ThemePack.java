@@ -23,15 +23,18 @@ import org.json.JSONObject;
 public final class ThemePack {
     public enum Design {
         NATIVE("native", "原生概览"), JOURNAL("journal", "自然手记"), INSTRUMENT("instrument", "专业仪表"),
-        HEALTH("health", "健康摘要"), SETTINGS("settings", "分组设置"), STOCKS("stocks", "股市式趋势");
+        HEALTH("health", "健康摘要"), SETTINGS("settings", "分组设置"), STOCKS("stocks", "股市式趋势"),
+        CHARGE_OVERVIEW("charge-overview", "充电一览 · 晶透");
         public final String id, label;
         Design(String id, String label) { this.id = id; this.label = label; }
         public static Design from(Object id) {
+            if (id == null) return CHARGE_OVERVIEW;
             for (Design design : values()) if (design.id.equals(id)) return design;
             return NATIVE;
         }
     }
 
+    public interface Launcher {}
     public interface Host { android.view.View onInterfaceThemeChanged(); }
     private static final ThemePack[][] CACHE = new ThemePack[Design.values().length][4];
     private static final String STORE = "interface_themes", KEY = "selected_pack", DIALOG = "interface_theme_picker";
@@ -40,7 +43,8 @@ public final class ThemePack {
     public final Typeface titleFace;
 
     public static Design selected(Context context) {
-        return Design.from(context.getSharedPreferences(STORE, 0).getAll().get(KEY));
+        try { return Design.from(context.getSharedPreferences(STORE, 0).getString(KEY, null)); }
+        catch (ClassCastException invalid) { return Design.NATIVE; }
     }
     public static final String APPEARANCE_CHANGED = "io.github.rootleaf.ui.action.APPEARANCE_CHANGED";
 
@@ -58,7 +62,7 @@ public final class ThemePack {
             return true;
         }
         store.edit().putString(KEY, previous.id).apply();
-        Toast.makeText(context, "主题保存失败，请检查存储空间后重试", Toast.LENGTH_LONG).show();
+        Toast.makeText(context, CareLanguage.text(context, "主题保存失败，请检查存储空间后重试", "Could not save theme. Check available storage."), Toast.LENGTH_LONG).show();
         return false;
     }
     public static String[] labels() {
@@ -116,7 +120,7 @@ public final class ThemePack {
         float density = context.getResources().getDisplayMetrics().density;
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(color);
-        bg.setCornerRadius(radius * density);
+        bg.setCornerRadius((PerformanceMode.enabled(context) ? 12 : radius) * density);
         if (outline) bg.setStroke(Math.max(1, Math.round(density)), rule);
         return bg;
     }
@@ -139,12 +143,19 @@ public final class ThemePack {
     public static final class Picker extends DialogFragment {
         @Override public Dialog onCreateDialog(Bundle state) {
             Activity activity = getActivity();
-            return new AlertDialog.Builder(activity).setTitle("界面主题包")
-                    .setSingleChoiceItems(labels(), selected(activity).ordinal(), (dialog, index) -> {
+            String[] names = labels();
+            for (Design design : Design.values()) names[design.ordinal()] = CareLanguage.themeName(activity, design);
+            AlertDialog.Builder builder = new AlertDialog.Builder(activity).setTitle(CareLanguage.text(activity, "界面主题包", "Theme"));
+            if (activity instanceof Launcher) {
+                String label = CareLanguage.text(activity,"低性能模式","Low-performance mode");
+                builder.setNeutralButton(label, (d,w) -> PerformanceMode.show(activity,false));
+            }
+            return builder
+                    .setSingleChoiceItems(names, selected(activity).ordinal(), (dialog, index) -> {
                         boolean changed = save(activity, Design.values()[index]);
                         dismiss();
                         if (changed) applyAfterDialog(activity);
-                    }).setNegativeButton("取消", null).create();
+                    }).setNegativeButton(CareLanguage.text(activity, "取消", "Cancel"), null).create();
         }
     }
 }

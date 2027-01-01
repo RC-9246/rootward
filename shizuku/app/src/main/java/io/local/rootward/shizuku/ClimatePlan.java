@@ -1,5 +1,8 @@
 package io.local.rootward.shizuku;
 
+import static io.github.rootleaf.ui.CareLanguage.english;
+import static io.github.rootleaf.ui.CareLanguage.text;
+
 import android.app.Activity;
 import android.app.AlarmManager;
 import android.app.AlertDialog;
@@ -10,10 +13,31 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import java.text.DateFormat;
 import java.util.Date;
+import java.util.Locale;
 
 final class ClimatePlan {
   static final String ALARM_OWNER = "alarmOwnedUntil";
   private static final String ALARM_ENABLED = "followSystemAlarm", USED = "usedSystemAlarm";
+
+  // The hot latch clears two degrees below the pause threshold. Both latches must be
+  // able to clear at the same temperature, including when loading a legacy profile.
+  private static int maximumWarm(int heatCelsius) {
+    return Math.min(25, heatCelsius - 2);
+  }
+
+  static boolean compatible(SharedPreferences p, int heatCelsius) {
+    if (!p.getBoolean("coldEnabled", false)) return true;
+    int low = p.getInt("coldLow", 5), warm = p.getInt("coldWarm", 8);
+    return low >= 0 && low < warm && warm <= maximumWarm(heatCelsius);
+  }
+
+  static String temperatureRange(Context c, int heatCelsius) {
+    int max = maximumWarm(heatCelsius);
+    return text(c, "低温保护需满足 0 ≤ 暂停线 < 回温线 ≤ " + max
+        + " °C。回温线最多为高温提醒值减 2 °C，且不能超过 25 °C。",
+        "Set the cold limit at or above 0 °C and the recovery temperature above it, up to "
+        + max + " °C. Recovery must be at least 2 °C below the heat alert and at most 25 °C.");
+  }
 
   static boolean cold(SharedPreferences p, int temp) {
     return p.getBoolean("coldEnabled", false)
@@ -30,8 +54,15 @@ final class ClimatePlan {
   }
 
   static long next(Context c) {
-    AlarmManager.AlarmClockInfo next = c.getSystemService(AlarmManager.class).getNextAlarmClock();
-    return next == null ? 0 : next.getTriggerTime();
+    try {
+      AlarmManager manager = c.getSystemService(AlarmManager.class);
+      if (manager == null) return -1;
+      AlarmManager.AlarmClockInfo next = manager.getNextAlarmClock();
+      return next == null ? 0 : next.getTriggerTime();
+    } catch (RuntimeException unavailable) {
+      // An unreadable alarm invalidates its window. Keep running thermal checks.
+      return -1;
+    }
   }
 
   static boolean validAlarm(Context c, SharedPreferences p) {
@@ -61,6 +92,7 @@ final class ClimatePlan {
         || level < 0
         || end - now > lead(p, level, now)
         || target < p.getInt("high", 75)
+        || target > 100
         || level >= target
         || BoostPlan.start(p) > 0
         || phase == ChargePhase.MANUAL
@@ -75,9 +107,12 @@ final class ClimatePlan {
 
   static void show(Activity a, Runnable refresh) {
     new AlertDialog.Builder(a)
-        .setTitle("温度与出发计划")
-        .setItems(new String[] {"低温暂停与回温恢复", "跟随系统闹钟补电"}, (d, i) -> edit(a, i == 0, refresh))
-        .setNegativeButton("关闭", null)
+        .setTitle(text(a, "温度与出发计划", "Temperature and alarms"))
+        .setAdapter(ScheduleText.rows(a, new String[] {
+            text(a, "低温暂停与回温恢复", "Pause in the cold and resume when warm"),
+            text(a, "跟随系统闹钟补电", "Top up before the next system alarm")}),
+            (d, i) -> edit(a, i == 0, refresh))
+        .setNegativeButton(text(a, "关闭", "Close"), null)
         .show();
   }
 
@@ -86,10 +121,9 @@ final class ClimatePlan {
     t.setText(label);
     l.addView(t);
     EditText e = new EditText(a);
-    e.setInputType(2);
+    e.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
     e.setSingleLine(true);
-    e.setId(android.view.View.generateViewId());
-    t.setLabelFor(e.getId());
+    DisplayLayout.labelInput(t, e);
     e.setText(Integer.toString(value));
     l.addView(e);
     return e;
@@ -98,50 +132,57 @@ final class ClimatePlan {
   private static void edit(Activity a, boolean temperature, Runnable refresh) {
     SharedPreferences p = ObserverApp.prefs(a);
     LinearLayout l = new LinearLayout(a);
-    l.setOrientation(1);
-    l.setPadding(32, 12, 32, 0);
+    l.setOrientation(LinearLayout.VERTICAL);
+    l.setFocusableInTouchMode(true);
+    int pad = Math.round(20 * a.getResources().getDisplayMetrics().density);
+    l.setPadding(pad, pad / 2, pad, pad / 2);
     TextView note = new TextView(a);
     l.addView(note);
     long next = temperature ? 0 : next(a);
     boolean enabled = p.getBoolean(temperature ? "coldEnabled" : ALARM_ENABLED, false);
-    String date = next <= 0 ? "系统尚未登记闹钟" : DateFormat.getDateTimeInstance().format(new Date(next));
-    Reading r = Reading.now(a);
-    note.setText(
-        temperature
-            ? "回温后按原电量阶段决定是否复充。温度缺测时等待有效读数。"
-            : "下个闹钟　"
-                + date
-                + "\n样本足够时按充电速度估算提前量；否则采用下方分钟数。仅在记录服务开启时执行。"
-                + (enabled && next > 0
-                    ? "\n预计开始　"
-                        + DateFormat.getDateTimeInstance()
-                            .format(
-                                new Date(
-                                    next
-                                        - lead(
-                                            p,
-                                            r == null ? -1 : r.level,
-                                            System.currentTimeMillis())))
-                    : ""));
+    if (temperature) {
+      note.setText(text(a, "回温后按原电量阶段决定是否复充。温度缺测时等待有效读数。",
+          "After warming up, the previous charge phase still applies. Missing temperatures pause top-ups.")
+          + "\n\n" + temperatureRange(a, p.getInt("heat", 40)));
+    } else {
+      DateFormat date = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT,
+          english(a) ? Locale.ENGLISH : Locale.CHINA);
+      String alarm = next < 0 ? text(a, "暂时无法读取系统闹钟，已暂停跟随。", "Alarm unavailable. Automatic top-ups are on hold.")
+          : next == 0 ? text(a, "系统尚未登记闹钟", "No system alarm set")
+          : text(a, "下个闹钟　", "Next alarm · ") + date.format(new Date(next));
+      String hint = text(a, "样本足够时按充电速度估算提前量，否则采用下方分钟数。仅在记录服务开启时执行。",
+          "Recent charging rates determine the lead time when available. Otherwise the minutes below apply. Recording must be on.");
+      if (enabled && next > 0) {
+        Reading r = Reading.now(a);
+        long start = next - lead(p, r == null ? -1 : r.level, System.currentTimeMillis());
+        alarm += "\n" + text(a, "已保存设置预计开始　", "Estimated start with saved settings · ")
+            + date.format(new Date(start));
+      }
+      note.setText(alarm + "\n\n" + hint);
+    }
+    note.setPadding(0, 0, 0, pad / 2);
     EditText x =
         input(
             a,
             l,
-            temperature ? "低温暂停线（°C）" : "目标电量（%）",
+            temperature ? text(a, "低温暂停线（°C）", "Cold pause threshold (°C)")
+                : text(a, "目标电量（%）", "Target charge (%)"),
             temperature ? p.getInt("coldLow", 5) : p.getInt("alarmGoal", p.getInt("high", 75)));
     EditText y =
         input(
             a,
             l,
-            temperature ? "回温恢复线（°C）" : "缺少速度样本时提前（分钟）",
+            temperature ? text(a, "回温恢复线（°C）", "Resume when warm (°C)")
+                : text(a, "缺少速度样本时提前（分钟）", "Fallback lead time (minutes)"),
             temperature ? p.getInt("coldWarm", 8) : p.getInt("alarmLead", 60));
     AlertDialog box =
         new AlertDialog.Builder(a)
-            .setTitle((temperature ? "低温保护" : "闹钟补电") + " · " + (enabled ? "开启" : "关闭"))
+            .setTitle((temperature ? text(a, "低温保护", "Cold protection") : text(a, "闹钟补电", "Alarm top-up"))
+                + " · " + (enabled ? text(a, "开启", "On") : text(a, "关闭", "Off")))
             .setView(DisplayLayout.scrollForm(l))
-            .setNegativeButton("取消", null)
+            .setNegativeButton(text(a, "取消", "Cancel"), null)
             .setNeutralButton(
-                "停用",
+                text(a, "停用", "Disable"),
                 (d, w) -> {
                   SharedPreferences.Editor e = p.edit();
                   if (temperature) e.putBoolean("coldEnabled", false).remove("coldHeld");
@@ -152,36 +193,48 @@ final class ClimatePlan {
                   e.apply();
                   refresh.run();
                 })
-            .setPositiveButton("确认启用", null)
+            .setPositiveButton(text(a, "确认启用", "Enable"), null)
             .show();
-    box.getButton(-1)
+    box.getButton(AlertDialog.BUTTON_POSITIVE)
         .setOnClickListener(
             v -> {
-              try {
-                int first = Integer.parseInt(x.getText().toString()),
-                    second = Integer.parseInt(y.getText().toString());
-                SharedPreferences.Editor e = p.edit();
-                if (temperature) {
-                  if (first < 0 || second <= first || second > 25)
-                    throw new NumberFormatException();
-                  e.putBoolean("coldEnabled", true)
-                      .putInt("coldLow", first)
-                      .putInt("coldWarm", second);
-                } else {
-                  if (first < p.getInt("high", 75) || first > 100 || second < 10 || second > 360)
-                    throw new NumberFormatException();
-                  if (p.contains(ALARM_OWNER)) BoostPlan.clear(e);
-                  e.putBoolean(ALARM_ENABLED, true)
-                      .putInt("alarmGoal", first)
-                      .putInt("alarmLead", second)
-                      .remove(USED);
-                }
-                e.apply();
-                box.dismiss();
-                refresh.run();
-              } catch (NumberFormatException ex) {
-                y.setError(temperature ? "0 ≤ 暂停线 < 回温线 ≤ 25" : "目标应介于当前上限与 100%，提前量为 10–360 分钟");
+              int heat = p.getInt("heat", 40);
+              int min = temperature ? 0 : p.getInt("high", 75);
+              int max = temperature ? maximumWarm(heat) - 1 : 100;
+              int first = number(x, min, max, temperature ? temperatureRange(a, heat)
+                  : text(a, "目标应介于 " + min + "% 与 100% 之间", "Enter a target from " + min + "% to 100%"));
+              if (first < 0) return;
+              int second = number(y, temperature ? first + 1 : 10, temperature ? maximumWarm(heat) : 360,
+                  temperature ? temperatureRange(a, heat)
+                      : text(a, "提前量为 10–360 分钟", "Enter 10–360 minutes"));
+              if (second < 0) return;
+              SharedPreferences.Editor e = p.edit();
+              if (temperature) {
+                e.putBoolean("coldEnabled", true)
+                    .putInt("coldLow", first)
+                    .putInt("coldWarm", second);
+              } else {
+                if (p.contains(ALARM_OWNER)) BoostPlan.clear(e);
+                e.putBoolean(ALARM_ENABLED, true)
+                    .putInt("alarmGoal", first)
+                    .putInt("alarmLead", second)
+                    .remove(USED);
               }
+              e.apply();
+              box.dismiss();
+              refresh.run();
             });
+  }
+
+  private static int number(EditText field, int min, int max, String error) {
+    try {
+      int n = Integer.parseInt(field.getText().toString());
+      if (n >= min && n <= max) return n;
+    } catch (NumberFormatException invalid) {
+      // Keep the dialog open until the empty or invalid field is corrected.
+    }
+    field.requestFocus();
+    field.setError(error);
+    return -1;
   }
 }

@@ -60,8 +60,22 @@ public final class HardwareCruiseTest {
         "stopping with external hold");
     expect(
         RESUME,
-        HardwareCruise.operation(false, INHIBITED, Hold.OWNED, WAIT, -1, 0, true),
+        HardwareCruise.operation(false, INHIBITED, Hold.OWNED, WAIT, 70, 290, false),
         "stopping releases only our hold to OEM control");
+    expect(
+        NONE,
+        HardwareCruise.operation(false, INHIBITED, Hold.OWNED, WAIT, 70, 400, true),
+        "no release on stop while thermal protection is active");
+    expect(
+        NONE,
+        HardwareCruise.operation(false, INHIBITED, Hold.OWNED, WAIT, -1, 290, false),
+        "no release on stop without a level");
+    for (int t : new int[] {Integer.MIN_VALUE, -9999, -601, 1501, Integer.MAX_VALUE}) {
+      if (!HardwareCruise.hot(true, t, 40)) throw new AssertionError("invalid reading cleared heat");
+      for (boolean active : new boolean[] {false, true})
+        expect(NONE, HardwareCruise.operation(active, INHIBITED, Hold.OWNED, FILL, 49, t, false),
+            "invalid temperature cannot authorize release");
+    }
     expect(
         NONE,
         HardwareCruise.operation(false, INHIBITED, Hold.UNCERTAIN, FILL, 49, 280, false),

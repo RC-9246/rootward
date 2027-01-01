@@ -1,6 +1,18 @@
 # 归根 · Shizuku | Rootward
 
-无需 root 的 Android 电池养护工具。支持 Android 7.0 及以上，界面使用中文，包名为 `io.local.rootward.shizuku`，可与归根 ACC 版并存。[下载已发布的 1.9 APK](https://github.com/RC-9246/rootward/releases/download/v2.3/Rootward-Shizuku-1.9.apk)
+无需 root 的 Android 电池养护工具。支持 Android 7.0 及以上，首页和核心养护页支持中英文，包名为 `io.local.rootward.shizuku`，可与归根 ACC 版并存。[下载已发布的 1.9 APK](https://github.com/RC-9246/rootward/releases/download/v2.3.1/Rootward-Shizuku-1.9.apk)
+
+## [2.1 独立预览版](https://github.com/RC-9246/rootward/releases/tag/v2.5-preview.1)
+
+[下载 Shizuku 2.1 APK](https://github.com/RC-9246/rootward/releases/download/v2.5-preview.1/Rootward-Shizuku-2.1-preview.apk) · [核对 SHA-256](https://github.com/RC-9246/rootward/releases/download/v2.5-preview.1/SHA256SUMS)。预览包名为 `io.local.rootward.shizuku.preview`，数据和正式版分开保存。
+
+从首页进入「电池健康详情」核对容量样本及估算区间。拖动底栏切换概览、计划、设备和记录。「主题包 → 低性能模式」提供可选实色界面，默认关闭。记录页可导出历史备份，恢复前会预检和确认换电分组。热保护、失权和回执不明的处理已更新。普通模式只记录和提醒，驱动状态以设备回读为准。可与 1.9 正式版或早期本地测试版并装。请保留原安装，不要同时启用两套控制。[查看完整使用与构建说明](../docs/preview-2.5.md)
+
+## 2.0 预览历史
+
+首页按「概览、计划、设备、记录」分组。点「电池健康详情」查看容量散点、估算依据和符合条件时的中位数置信区间。「历史趋势」提供四档时间范围、峰值定位、配件匹配与 CSV。「补电规划」按临时目标和下个闹钟估算时间，保存的草稿不会启动控充。七套主题同步应用到分析页和组件，首页可选择语言。旧诊断和部分高级设置仍保留中文。
+
+缺测、健康异常、冷热保护和阈值冲突会限制主动复充。停用记录时仍核实当前状态和控制归属。未授权 Shizuku 的普通模式仍可记录和提醒。请保留已发布版及其数据，本地预览签名不同。[查看测试及覆盖更新条件](../docs/local-acceptance-2.4.md)
 
 1.8.4 的首页可切换六套界面主题。桌面电池养护和功率组件会随所选主题更新配色。「本机记录」可按更换的电池查看容量月报和导出长期记录。
 
@@ -16,7 +28,7 @@
 
 从首页点「电池健康详情」，即可查看系统报告的健康状态、近 30 天容量估算，以及按换电记录分组的容量月报。点「查看估算依据」可了解哪些充电记录能用于估算。已授权 Shizuku 的设备可先在首页打开「Shizuku 驱动诊断」读取驱动，再回到详情页查看它提供的满充容量、设计容量、循环次数和读取时间。
 
-详情页可直接切换六套主题，深浅色配色同步更新，返回首页会沿用当前选择。页面切换和展开说明跟随系统动画设置。
+详情页可直接切换七套主题，深浅色配色同步更新，返回首页会沿用当前选择。页面切换和展开说明跟随系统动画设置。
 
 ## 电量和温度提醒
 
@@ -150,8 +162,10 @@
 ./build.sh
 ```
 
-构建过程从 Maven Central 和 Google Maven 下载固定版本的依赖并验证 SHA-256，然后签名及校验 `build/Rootward-Shizuku-1.9.apk`。默认与 ACC 版共用仓库外的 `signing/` 目录，可用 `ACC_SIGNING_DIR` 设置其他私有目录。自行构建的更新包需复用同一签名密钥。
+构建过程从 Maven Central 和 Google Maven 下载固定版本的依赖并验证 SHA-256，然后签名及校验 `build/Rootward-Shizuku-2.1.apk`。默认与 ACC 版共用仓库外的 `signing/` 目录，可用 `ACC_SIGNING_DIR` 设置其他私有目录。自行构建的更新包需复用同一签名密钥。
 
 Android 7 使用系统的传统通知。Android 8 起，若单独关闭电量与温度提醒渠道，归根会提示并提供对应的系统设置入口。
 
 构建使用 Google 的 desugar_jdk_libs_nio 2.1.5 为 Android 7 提供时间和文件 API，依赖摘要保存在 desugar-dependencies.txt，许可证随源码和 APK 一起分发。Shizuku API 13.1.5 使用 MIT 许可证，AndroidX Annotation 1.3.0 使用 Apache License 2.0，这两份许可证随 APK 及源码附带于 `app/src/main/res/raw/`。
+
+在仓库根目录运行 `./build-previews.sh` 可构建两款独立预览版。只构建 Shizuku 预览版可在当前目录运行 `./build.sh --preview`。预览输出在 `build/preview/`，默认签名目录为仓库外的 `signing-preview/`。

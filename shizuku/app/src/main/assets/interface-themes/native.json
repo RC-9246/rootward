@@ -1,29 +1,29 @@
 {
   "id": "native",
   "name": "原生概览",
-  "radius": 18,
-  "titleSize": 26,
+  "radius": 24,
+  "titleSize": 28,
   "font": "sans-serif-medium",
   "day": {
-    "page": "#F3F7F3",
+    "page": "#F1F3FA",
     "surface": "#FFFFFF",
-    "ink": "#18342B",
-    "muted": "#4E655A",
-    "rule": "#D5E1D8",
-    "leafAccent": "#20654B",
-    "rootAccent": "#895032",
-    "leafSoft": "#E0F0E6",
-    "rootSoft": "#F5E6D9"
+    "ink": "#112343",
+    "muted": "#485776",
+    "rule": "#D4DAE8",
+    "leafAccent": "#1758C4",
+    "rootAccent": "#1758C4",
+    "leafSoft": "#E5EEFF",
+    "rootSoft": "#E5EEFF"
   },
   "night": {
-    "page": "#141D18",
-    "surface": "#202A24",
-    "ink": "#E8F2EB",
-    "muted": "#B1C4B7",
-    "rule": "#404C43",
-    "leafAccent": "#A5DAB6",
-    "rootAccent": "#EABD9B",
-    "leafSoft": "#2D4436",
-    "rootSoft": "#49372C"
+    "page": "#0C111B",
+    "surface": "#192232",
+    "ink": "#E9F2FF",
+    "muted": "#B0C3DC",
+    "rule": "#34445B",
+    "leafAccent": "#85B9FF",
+    "rootAccent": "#85B9FF",
+    "leafSoft": "#1D3659",
+    "rootSoft": "#1D3659"
   }
 }

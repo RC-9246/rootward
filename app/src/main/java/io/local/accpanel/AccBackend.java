@@ -65,7 +65,9 @@ public final class AccBackend {
         public final Boolean forceOff;
         /** Persisted opt-in (null when unavailable). The PID handshake is reported separately. */
         public final Boolean cableHold;
-        public final boolean holding, holdLoaded, coldHeld;
+        public final boolean holding, holdLoaded, holdUpdate, coldHeld;
+        /** 0 means disabled, -1 means the stored cold guard could not be validated. */
+        public final int coldWarm;
         public final String freezer;
         public final long processedAt;
         /** Persisted permission to top up to the previously approved upper threshold once. */
@@ -108,6 +110,7 @@ public final class AccBackend {
                 if (fields.put(key, value) != null) throw new IOException("ACC 返回了重复字段 " + key);
                 if (!key.startsWith("@")) report.append(key).append('=').append(value).append('\n');
             }
+            coldWarm = warmThreshold(fields.get("@cold_limits"));
             coldHeld = "true".equals(fields.get("@cold_held"));
             freezer=fields.get("@freezer");
             String lastTick=fields.get("@tick");
@@ -164,8 +167,17 @@ public final class AccBackend {
             holding = !manualResume && Boolean.TRUE.equals(cableHold) && "true".equals(fields.get("@hold_phase"));
             holdLoaded = StrictHold.VERSION.equals(version) && "运行中".equals(daemon)
                     && "true".equals(fields.get("@hold_loaded"));
+            holdUpdate = holdLoaded && "true".equals(fields.get("@hold_update"));
             settings = report.toString().trim();
             details = "ACC " + version + " · 守护进程" + daemon;
+        }
+
+        private static int warmThreshold(String limits) {
+            if (limits == null) return 0;
+            if (!limits.matches("(0|[1-9][0-9]?) [1-9][0-9]?")) return -1;
+            String[] pair = limits.split(" ");
+            int warm = Integer.parseInt(pair[1]);
+            return warm > Integer.parseInt(pair[0]) && warm <= 25 ? warm : -1;
         }
 
         private String quantity(String key, String unit) {
@@ -252,8 +264,15 @@ public final class AccBackend {
         return snapshot("");
     }
 
+    private static void requireActive(State state) throws IOException {
+        if (!StrictHold.VERSION.equals(state.version))
+            throw new IOException("未识别的 ACC 版本，仅允许查看。");
+        if (!"运行中".equals(state.daemon) || "frozen".equals(state.freezer))
+            throw new IOException("ACC 未运行或已冻结，请先检查守护进程。");
+    }
+
     public static synchronized State startDaemon() throws Exception {
-        State saved = snapshot(StrictHold.ENV + StrictHold.RUNTIME + writeDeadline()
+        State saved = snapshot(StrictHold.ENV + StrictHold.RUNTIME + writeDeadline() + StrictHold.REQUIRE_SUPPORTED
                 + "\"$acc\" -D >/dev/null 2>&1; rc=$?\n"
                 + "case $rc in 0) ;; 9) prepare_daemon_start || exit 83; \"$acc\" -D start </dev/null >/dev/null 2>&1; rc=$?\n"
                 + "  case $rc in 0|8) ;; *) echo 'ACC 启动失败'; exit $rc;; esac\n"
@@ -266,7 +285,9 @@ public final class AccBackend {
     public static synchronized State apply(int lower, int upper) throws Exception {
         CareProfile.validateCapacity(lower, upper);
         State current = read();
+        requireActive(current);
         checkCapacity(current, lower);
+        if (current.lower == lower && current.upper == upper) return current;
         State saved = write("resume_capacity=" + lower + " pause_capacity=" + upper);
         if (saved.lower != lower || saved.upper != upper) throw mismatch();
         return saved;
@@ -285,14 +306,19 @@ public final class AccBackend {
     public static synchronized State applyTemperature(int resume, int pause) throws Exception {
         CareProfile.validateTemperature(resume, pause);
         State current = read();
-        checkTemperature(current, pause);
+        requireActive(current);
+        checkTemperature(current, resume, pause);
+        if (current.resumeTemp == resume && current.maxTemp == pause) return current;
         String value = resume + (current.resumeOverridesCapacity ? "r" : "");
         State saved = write("resume_temp=" + value + " max_temp=" + pause);
         if (!value.equals(saved.fields.get("resume_temp")) || saved.maxTemp != pause) throw mismatch();
         return saved;
     }
 
-    private static void checkTemperature(State current, int pause) throws IOException {
+    private static void checkTemperature(State current, int resume, int pause) throws IOException {
+        if (current.coldWarm < 0) throw new IOException("无法核对低温保护，请先检查回温线。");
+        if (resume < current.coldWarm)
+            throw new IOException("恢复温度须达到低温保护的回温线 " + current.coldWarm + "°C。");
         int shutdown = current.number("shutdown_temp");
         if (shutdown > 0 && pause >= shutdown) {
             throw new IOException("暂停温度须低于 ACC 的关机温度 " + shutdown + "°C。");
@@ -302,8 +328,11 @@ public final class AccBackend {
     static synchronized State applyProfile(CareProfile profile) throws Exception {
         profile.validate();
         State current = read();
+        requireActive(current);
         checkCapacity(current, profile.lower);
-        checkTemperature(current, profile.pause);
+        checkTemperature(current, profile.resume, profile.pause);
+        if (current.lower == profile.lower && current.upper == profile.upper
+                && current.resumeTemp == profile.resume && current.maxTemp == profile.pause) return current;
         String temperature = profile.resume + (current.resumeOverridesCapacity ? "r" : "");
         State saved = write("resume_capacity=" + profile.lower + " pause_capacity=" + profile.upper
                 + " resume_temp=" + temperature + " max_temp=" + profile.pause);
@@ -316,21 +345,20 @@ public final class AccBackend {
         State current = read();
         if (current.cableHold == null) throw new IOException("当前 ACC 版本或插件路径不支持跨插拔保持。");
         if (enabled) {
-            if (!StrictHold.VERSION.equals(current.version) || !"运行中".equals(current.daemon)) {
-                throw new IOException("请先运行受支持版本的 ACC 守护进程。");
-            }
+            requireActive(current);
             if (current.lower >= current.upper || current.upper > 100 || current.resumeOverridesCapacity) {
                 throw new IOException("跨插拔保持需要有效的百分比区间，且恢复温度不能覆盖电量下限。");
             }
         }
         State saved = snapshot(writeDeadline() + StrictHold.command(enabled, pluginBody, seedHold));
-        if (!Boolean.valueOf(enabled).equals(saved.cableHold) || (enabled && !saved.holdLoaded)) throw mismatch();
+        if (!Boolean.valueOf(enabled).equals(saved.cableHold) || (enabled && (!saved.holdLoaded || saved.holdUpdate))) throw mismatch();
         return saved;
     }
 
     public static synchronized State setManualResume(boolean enabled, String pluginBody) throws Exception {
         State current = read();
         if (enabled) {
+            requireActive(current);
             if (!Boolean.TRUE.equals(current.cableHold) || !current.holdLoaded) {
                 throw new IOException("请先开启严格巡航，并确认 ACC 守护进程已载入插件。");
             }
@@ -360,15 +388,19 @@ public final class AccBackend {
     }
 
     private static State write(String fields) throws Exception {
-        return snapshot(writeDeadline() + "\"$acc\" -D >/dev/null 2>&1 || { echo 'ACC 未运行，无法应用本次设置。'; exit 83; }\n"
+        return snapshot(writeDeadline() + StrictHold.REQUIRE_SUPPORTED + "\"$acc\" -D >/dev/null 2>&1 || { echo 'ACC 未运行，无法应用本次设置。'; exit 83; }\n"
                 + "\"$acc\" -s " + fields + " || exit $?\n");
     }
 
     private static String writeDeadline() {
         // Root managers can keep a permission prompt open after the UI times out.
-        long expires = System.currentTimeMillis() / 1000 + 40;
-        return "if [ \"$(date +%s)\" -ge " + expires
-                + " ]; then echo '本次写入已过期，请刷新重试'; exit 82; fi\n";
+        long issued = System.currentTimeMillis() / 1000;
+        return "rw_issued=" + issued + "\nrw_check_time() {\n"
+                + "  rw_wall=$(date +%s) || return 1\n"
+                + "  case \"$rw_wall\" in ''|*[!0-9]*) return 1;; esac\n"
+                + "  [ \"${#rw_wall}\" = 10 ] && [ \"$rw_wall\" -ge \"$rw_issued\" ]"
+                + " && [ \"$rw_wall\" -lt \"$((rw_issued+40))\" ]\n"
+                + "}\nrw_check_time || { echo '无法核对本次写入时限，请刷新重试'; exit 82; }\n";
     }
 
     private static IOException mismatch() {
@@ -383,7 +415,10 @@ public final class AccBackend {
     static synchronized String tools(String script, String action, long low, long high) throws Exception {
         if (!action.matches("status|recover|cycle-start|cycle-read|cycle-stop|slow|undo|cold|alarm|alarm-clear"))
             throw new IOException("未知操作。");
-        return runRoot(PROBE + StrictHold.ENV + StrictHold.RUNTIME + script + "\ndo_tool " + action + " " + low + " " + high + "\n");
+        boolean readOnly = action.equals("status") || action.equals("cycle-read");
+        boolean cancel = action.equals("cycle-stop") || action.equals("alarm-clear");
+        String deadline = readOnly || cancel ? "" : writeDeadline() + StrictHold.REQUIRE_SUPPORTED;
+        return runRoot(PROBE + deadline + StrictHold.ENV + StrictHold.RUNTIME + script + "\ndo_tool " + action + " " + low + " " + high + "\n");
     }
 
     private static String runRoot(String command) throws Exception {

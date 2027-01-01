@@ -1,0 +1,7 @@
+<resources>
+    <string name="battery_health">电池健康详情</string>
+    <string name="care_trends">历史趋势</string>
+    <string name="care_planner">补电规划</string>
+    <string name="widget_power">归根 Root · 电池端功率</string>
+    <string name="widget_care">归根 Root · ACC 充电控制</string>
+</resources>

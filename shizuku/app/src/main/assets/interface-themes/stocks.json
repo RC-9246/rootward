@@ -1,29 +1,29 @@
 {
   "id": "stocks",
   "name": "股市式趋势",
-  "radius": 12,
-  "titleSize": 29,
+  "radius": 24,
+  "titleSize": 28,
   "font": "sans-serif-medium",
   "day": {
-    "page": "#FAFBFC",
+    "page": "#EFF4F4",
     "surface": "#FFFFFF",
-    "ink": "#17191B",
-    "muted": "#58616B",
-    "rule": "#D9DFE4",
-    "leafAccent": "#146C4D",
-    "rootAccent": "#894624",
-    "leafSoft": "#E3F1EB",
-    "rootSoft": "#F5E6DC"
+    "ink": "#102927",
+    "muted": "#435F5D",
+    "rule": "#D1E0DF",
+    "leafAccent": "#006451",
+    "rootAccent": "#006451",
+    "leafSoft": "#DDF3E6",
+    "rootSoft": "#DDF3E6"
   },
   "night": {
-    "page": "#111315",
-    "surface": "#1B1E21",
-    "ink": "#F1F3F5",
-    "muted": "#BCC2CA",
-    "rule": "#3A424A",
-    "leafAccent": "#8FE2B6",
-    "rootAccent": "#F1BE96",
-    "leafSoft": "#273D32",
-    "rootSoft": "#443329"
+    "page": "#0B1414",
+    "surface": "#172424",
+    "ink": "#EBFDF7",
+    "muted": "#B0C9C7",
+    "rule": "#35504B",
+    "leafAccent": "#65E2A7",
+    "rootAccent": "#65E2A7",
+    "leafSoft": "#193E32",
+    "rootSoft": "#193E32"
   }
 }

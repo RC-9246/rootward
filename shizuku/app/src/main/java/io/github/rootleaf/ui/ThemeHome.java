@@ -1,13 +1,19 @@
 package io.github.rootleaf.ui;
 
 import android.app.Activity;
+import android.content.res.ColorStateList;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.drawable.RippleDrawable;
+import io.local.rootward.shizuku.CareTrendsActivity;
 import android.graphics.Path;
 import android.graphics.Typeface;
 import android.graphics.drawable.ShapeDrawable;
 import android.graphics.drawable.shapes.PathShape;
 import android.os.Build;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.style.StyleSpan;
 import android.view.Gravity;
 import android.view.View;
 import android.view.accessibility.AccessibilityNodeInfo;
@@ -20,7 +26,7 @@ import java.util.ArrayDeque;
 import java.util.Date;
 import java.util.Locale;
 
-/** Six presentations of live application readings. The owner supplies data and existing actions. */
+/** Themed home panels for live readings and charge policy. */
 public final class ThemeHome extends LinearLayout {
     private static final int MATCH = LayoutParams.MATCH_PARENT, WRAP = LayoutParams.WRAP_CONTENT;
     private static final long WINDOW = 120_000L;
@@ -63,8 +69,15 @@ public final class ThemeHome extends LinearLayout {
     private final String first, second;
     private final DateFormat clock = DateFormat.getTimeInstance(DateFormat.MEDIUM);
     private TextView mainValue, otherValue, status, detail, journal, cursorValue;
+    private TextView chargeState, chargeRule;
+    private ChargeArc gauge;
     private Button primaryMetric, secondaryMetric;
+    private SlidingSelection metrics;
     private Plot plot;
+    private Button planner;
+    private final boolean english;
+
+    private String t(String zh, String en) { return english ? en : zh; }
 
     public ThemeHome(Activity activity, ThemePack pack, Readings readings, boolean battery,
                      String actionName, Runnable action, String moreName, Runnable more) {
@@ -75,33 +88,65 @@ public final class ThemeHome extends LinearLayout {
                      String actionName, Runnable action, String moreName, Runnable more, Runnable healthDetails) {
         super(activity);
         this.activity = activity; this.pack = pack; this.readings = readings; this.battery = battery;
-        first = battery ? "当前电量" : "可用运存";
-        second = battery ? "电池温度" : "内存压力";
+        english = CareLanguage.english(activity);
+        first = battery ? t("当前电量", "Battery level") : "可用运存";
+        second = battery ? t("电池温度", "Temperature") : "内存压力";
         setOrientation(VERTICAL);
         LinearLayout header = new LinearLayout(activity);
         header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(0, 0, 0, dp(4));
         TextView title = label(title(), pack.titleSize, pack.ink, true);
         if (Build.VERSION.SDK_INT >= 28) title.setAccessibilityHeading(true);
         header.addView(title, new LayoutParams(0, WRAP, 1));
-        Button picker = button("主题包", () -> ThemePack.choose(activity));
-        picker.setContentDescription("主题包，当前" + pack.design.label);
+        Button picker = button(t("主题包", "Theme"), () -> ThemePack.choose(activity));
+        picker.setContentDescription(t("主题包，当前", "Theme, current ") + CareLanguage.themeName(activity, pack.design));
+        Button language = button(t("语言", "EN"), () -> CareLanguage.choose(activity));
+        language.setContentDescription("语言 / Language");
+        language.setMinWidth(dp(48));
+        for (Button tool : new Button[]{language, picker}) {
+            tool.setMinWidth(dp(48));
+            tool.setBackground(new RippleDrawable(ColorStateList.valueOf(pack.rule),
+                    pack.shape(activity, pack.surface, false), null));
+            tool.setPadding(dp(10), dp(5), dp(10), dp(5));
+        }
+        LayoutParams languageBounds = new LayoutParams(WRAP, WRAP);
+        languageBounds.setMarginEnd(dp(6));
+        header.addView(language, languageBounds);
         header.addView(picker, new LayoutParams(WRAP, WRAP));
         addView(header);
-        if (healthDetails != null) {
-            Button health = button("电池健康详情", healthDetails);
-            health.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-            health.setTypeface(pack.titleFace);
-            health.setBackground(new android.graphics.drawable.RippleDrawable(
-                    android.content.res.ColorStateList.valueOf(pack.rule), pack.shape(activity, pack.soft, false), null));
-            health.setPadding(dp(14), dp(4), dp(14), dp(4));
-            addView(health, new LayoutParams(MATCH, WRAP));
-        }
-
         LinearLayout panel = panel(pack.design == ThemePack.Design.NATIVE ? pack.soft : pack.surface);
         switch (pack.design) {
+            case CHARGE_OVERVIEW:
+                panel.setBackground(pack.shape(activity, pack.surface, false));
+                panel.setPadding(dp(18), dp(16), dp(18), dp(8));
+                LinearLayout head = new LinearLayout(activity);
+                head.setGravity(Gravity.CENTER_VERTICAL);
+                LinearLayout data = new LinearLayout(activity);
+                data.setOrientation(VERTICAL);
+                addLabel(data, first, 14, pack.muted, true);
+                mainValue = addLabel(data, "—", 46, pack.ink, true);
+                mainValue.setFontFeatureSettings("tnum");
+                mainValue.setIncludeFontPadding(false);
+                mainValue.setLetterSpacing(-.035f);
+                chargeState = label(t("状态待确认", "Checking"), 14, pack.accent, true);
+                chargeState.setPadding(dp(10),dp(4),dp(10),dp(4));
+                chargeState.setBackground(pack.shape(activity,pack.soft,false));
+                data.addView(chargeState, new LayoutParams(WRAP,WRAP));
+                head.addView(data, new LayoutParams(0,WRAP,1));
+                float scale=getResources().getConfiguration().fontScale;
+                int sw=getResources().getConfiguration().screenWidthDp;
+                if (!PerformanceMode.enabled(activity) && scale<=1.3f && sw>=340) {
+                    gauge = new ChargeArc();
+                    int size = dp(sw>=390 && scale<1.16f ? 102 : 76);
+                    head.addView(gauge,new LayoutParams(size,size));
+                }
+                panel.addView(head, new LayoutParams(MATCH, WRAP));
+                chargeRule = addLabel(panel, "", 15, pack.ink, false);
+                chargeRule.setPadding(0, dp(12), 0, dp(12));
+                break;
             case JOURNAL:
                 mainValue = field(panel, first, 23);
-                addLabel(panel, battery ? "最近充电记录" : "最近运存记录", 16, pack.accent, true);
+                addLabel(panel, battery ? t("最近充电记录", "Recent readings") : "最近运存记录", 16, pack.accent, true);
                 journal = addLabel(panel, "", 15, pack.ink, false);
                 break;
             case INSTRUMENT:
@@ -114,25 +159,26 @@ public final class ThemeHome extends LinearLayout {
                 mainValue = field(panel, first, 35);
                 addPlot(panel, false);
                 panel = panel(pack.surface);
-                addLabel(panel, battery ? "养护状态" : "自动监控", 16, pack.accent, true);
+                addLabel(panel, battery ? t("养护状态", "Care status") : "自动监控", 16, pack.accent, true);
                 status = addLabel(panel, "", 17, pack.ink, false);
                 break;
             case SETTINGS:
-                mainValue = field(panel, battery ? "电池读数" : "运存读数", 18);
+                mainValue = field(panel, battery ? t("电池读数", "Battery readings") : "运存读数", 18);
                 status = addLabel(panel, "", 15, pack.muted, false);
                 panel = panel(pack.surface);
-                addLabel(panel, battery ? "电量与养护" : "监控与记录", 15, pack.accent, true);
+                addLabel(panel, battery ? t("电量与养护", "Battery care") : "监控与记录", 15, pack.accent, true);
                 break;
             case STOCKS:
-                LinearLayout metrics = new LinearLayout(activity);
+                metrics = new SlidingSelection(activity, pack.soft, pack.radius,
+                        ColorStateList.valueOf((pack.accent & 0x00ffffff) | 0x28000000));
                 primaryMetric = button(first, () -> setMetric(false));
                 secondaryMetric = button(second, () -> setMetric(true));
-                metrics.addView(primaryMetric, new LayoutParams(0, WRAP, 1));
-                metrics.addView(secondaryMetric, new LayoutParams(0, WRAP, 1));
+                metrics.addOption(primaryMetric);
+                metrics.addOption(secondaryMetric);
                 panel.addView(metrics);
                 cursorValue = addLabel(panel, "", 21, pack.ink, true);
                 addPlot(panel, true);
-                addLabel(panel, "最近两分钟 · 拖动曲线查看读数", 13, pack.muted, false);
+                addLabel(panel, t("最近两分钟 · 拖动曲线查看读数", "Last 2 min · Drag to inspect"), 13, pack.muted, false);
                 setMetric(readings.alternate);
                 break;
             default:
@@ -166,16 +212,131 @@ public final class ThemeHome extends LinearLayout {
             }
             links.addView(link, stack ? new LayoutParams(MATCH, WRAP) : new LayoutParams(0, WRAP, 1));
         }
+        if (pack.design != ThemePack.Design.SETTINGS) {
+            View line = new View(activity);
+            line.setBackgroundColor(pack.rule);
+            panel.addView(line, new LayoutParams(MATCH,1));
+        }
         panel.addView(links);
+        if (healthDetails != null) {
+            LinearLayout quick = new LinearLayout(activity);
+            if (PerformanceMode.enabled(activity) || getResources().getConfiguration().fontScale >= 1.45f)
+                quick.setBackground(pack.shape(activity, pack.surface, false));
+            quick.setBaselineAligned(false);
+            boolean vertical = getResources().getConfiguration().fontScale >= 1.45f
+                    || getResources().getConfiguration().screenWidthDp < 330;
+            quick.setOrientation(vertical ? VERTICAL : HORIZONTAL);
+            shortcut(quick, t("电池健康详情", "Battery health"), healthDetails, 0, vertical);
+            shortcut(quick, t("历史趋势", "Trends"), () -> CareTrendsActivity.open(activity), 1, vertical);
+            planner = shortcut(quick, t("补电规划", "Planner"), null, 2, vertical);
+            planner.setVisibility(GONE);
+            LayoutParams slot = new LayoutParams(MATCH, WRAP);
+            slot.topMargin = dp(10);
+            addView(quick, slot);
+        }
     }
+
+    public void setPlanner(Runnable open) {
+        if (planner == null) return;
+        planner.setVisibility(VISIBLE);
+        planner.setOnClickListener(v -> open.run());
+    }
+
+    private Button shortcut(LinearLayout row, String name, Runnable action, int icon, boolean vertical) {
+        Button item = button(name, action);
+        item.setBackground(new RippleDrawable(ColorStateList.valueOf(pack.rule),
+                PerformanceMode.enabled(activity) ? null : pack.shape(activity, pack.surface, false), null));
+        item.setTextSize(13);
+        item.setTypeface(pack.titleFace);
+        item.setGravity(vertical ? Gravity.START | Gravity.CENTER_VERTICAL : Gravity.CENTER);
+        item.setPadding(dp(vertical ? 14 : 3), dp(13), dp(vertical ? 14 : 3), dp(13));
+        Path strokes = new Path();
+        if (icon == 0) {
+            strokes.moveTo(12, 21);
+            strokes.cubicTo(8, 17, 2, 13, 2, 8);
+            strokes.cubicTo(2, 2, 9, 1, 12, 6);
+            strokes.cubicTo(15, 1, 22, 2, 22, 8);
+            strokes.cubicTo(22, 13, 16, 17, 12, 21);
+            strokes.moveTo(6, 11); strokes.lineTo(9, 11); strokes.lineTo(11, 8);
+            strokes.lineTo(13, 14); strokes.lineTo(15, 11); strokes.lineTo(18, 11);
+        } else if (icon == 1) {
+            strokes.moveTo(3, 4); strokes.lineTo(3, 20); strokes.lineTo(21, 20);
+            strokes.moveTo(6, 15); strokes.lineTo(11, 10); strokes.lineTo(14, 13); strokes.lineTo(21, 6);
+        } else {
+            strokes.addCircle(12, 13, 8, Path.Direction.CW);
+            strokes.moveTo(12, 8); strokes.lineTo(12, 13); strokes.lineTo(15, 15);
+            strokes.moveTo(3, 6); strokes.lineTo(7, 2);
+            strokes.moveTo(17, 2); strokes.lineTo(21, 6);
+        }
+        ShapeDrawable glyph = new ShapeDrawable(new PathShape(strokes, 24, 24));
+        Paint brush = glyph.getPaint();
+        brush.setColor(pack.accent);
+        brush.setStyle(Paint.Style.STROKE);
+        brush.setStrokeJoin(Paint.Join.ROUND);
+        brush.setStrokeCap(Paint.Cap.ROUND);
+        brush.setStrokeWidth(1.8f);
+        glyph.setBounds(0, 0, dp(22), dp(22));
+        item.setCompoundDrawablesRelative(vertical ? glyph : null, vertical ? null : glyph, null, null);
+        item.setCompoundDrawablePadding(dp(vertical ? 12 : 5));
+        LayoutParams slot = vertical ? new LayoutParams(MATCH, WRAP) : new LayoutParams(0, MATCH, 1);
+        if (!vertical && icon != 0) slot.setMarginStart(dp(8));
+        row.addView(item, slot);
+        return item;
+    }
+
+    /** The numeric label is the sole accessibility node. No interpolated readings. */
+    private final class ChargeArc extends View {
+        private final Paint brush = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.RectF bounds = new android.graphics.RectF();
+        private final Path cell = new Path();
+        private int value = -1;
+        ChargeArc() {
+            super(activity);
+            setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+            setClickable(false);
+            brush.setStrokeCap(Paint.Cap.ROUND);
+            brush.setStrokeJoin(Paint.Join.ROUND);
+        }
+        void setLevel(double pct) {
+            int next = pct >= 0 && pct <= 100 ? (int)Math.round(pct) : -1;
+            if (next != value) { value = next; invalidate(); }
+        }
+        @Override protected void onSizeChanged(int w, int h, int oldW, int oldH) {
+            float r = Math.min(w,h)*.5f;
+            bounds.set(-r*.86f,-r*.86f,r*.86f,r*.86f);
+            cell.rewind();
+            cell.addRoundRect(-r*.36f,-r*.19f,r*.30f,r*.19f,r*.09f,r*.09f,Path.Direction.CW);
+            cell.moveTo(r*.40f,-r*.053f);cell.lineTo(r*.40f,r*.053f);
+        }
+        @Override protected void onDraw(Canvas c) {
+            c.save();
+            float r = Math.min(getWidth(),getHeight())*.5f;
+            c.translate(getWidth()*.5f,getHeight()*.5f);
+            brush.setStyle(Paint.Style.STROKE);
+            brush.setStrokeWidth(r*.19f);
+            brush.setColor(pack.soft);
+            c.drawOval(bounds,brush);
+            brush.setColor(value<0 ? pack.muted:pack.accent);
+            if(value>0) c.drawArc(bounds,-90,value*3.6f,false,brush);
+            brush.setStrokeWidth(r*.048f);
+            c.drawPath(cell,brush);
+            if(value>0){
+                brush.setStyle(Paint.Style.FILL);
+                c.drawRoundRect(-.295f*r,-.125f*r,r*(-.295f+.0053f*value),.125f*r,r*.04f,r*.04f,brush);
+            }
+            c.restore();
+        }
+    }
+
     private String title() {
         switch (pack.design) {
-            case JOURNAL: return battery ? "充电手记" : "运存手记";
-            case INSTRUMENT: return battery ? "电池仪表" : "运存仪表";
-            case HEALTH: return "摘要";
-            case SETTINGS: return battery ? "充电设置" : "运存设置";
-            case STOCKS: return battery ? "电池趋势" : "运存趋势";
-            default: return battery ? "电池概览" : "运存概览";
+            case CHARGE_OVERVIEW: return t("充电一览", "Overview");
+            case JOURNAL: return battery ? t("充电手记", "Journal") : "运存手记";
+            case INSTRUMENT: return battery ? t("电池仪表", "Instruments") : "运存仪表";
+            case HEALTH: return t("摘要", "Summary");
+            case SETTINGS: return battery ? t("充电设置", "Charging") : "运存设置";
+            case STOCKS: return battery ? t("电池趋势", "Live trends") : "运存趋势";
+            default: return battery ? t("电池概览", "Battery") : "运存概览";
         }
     }
     private int dp(float raw) { return Math.round(raw * getResources().getDisplayMetrics().density); }
@@ -210,7 +371,7 @@ public final class ThemeHome extends LinearLayout {
         button.setText(text); button.setAllCaps(false); button.setSingleLine(false);
         button.setTextSize(14); button.setTextColor(pack.accent); button.setMinHeight(dp(48));
         button.setMinWidth(0); button.setMinimumWidth(0); button.setPadding(dp(6), dp(3), dp(6), dp(3));
-        button.setOnClickListener(v -> callback.run());
+        if (callback != null) button.setOnClickListener(v -> callback.run());
         return button;
     }
     public static void setTextIfChanged(TextView view, String text) {
@@ -222,6 +383,7 @@ public final class ThemeHome extends LinearLayout {
         return alt ? String.format(Locale.ROOT, "%.1f%%", value) : String.format(Locale.ROOT, "%.2f GiB", value);
     }
     public void update(double primary, double secondary, String state, String diagnostic, String event) {
+        if (gauge != null) gauge.setLevel(primary);
         if (mainValue != null) setTextIfChanged(mainValue, number(primary, false));
         if (otherValue != null) setTextIfChanged(otherValue, number(secondary, true));
         setTextIfChanged(status, state); setTextIfChanged(detail, diagnostic);
@@ -242,12 +404,24 @@ public final class ThemeHome extends LinearLayout {
                     .append("  ").append(number(sample.primary, false));
             previous = sample.time; count++;
         }
-        setTextIfChanged(journal, entries.length() == 0 ? "等待记录" : entries.toString());
+        setTextIfChanged(journal, entries.length() == 0 ? t("等待记录", "Waiting for readings") : entries.toString());
+    }
+    public void showChargingOverview(String state, String rule) {
+        setTextIfChanged(chargeState, state);
+        if (chargeRule == null || rule.contentEquals(chargeRule.getText())) return;
+        int firstLine = rule.indexOf('\n');
+        if (firstLine < 0) {
+            chargeRule.setText(rule);
+        } else {
+            SpannableString text = new SpannableString(rule);
+            text.setSpan(new StyleSpan(Typeface.BOLD), 0, firstLine, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            chargeRule.setText(text);
+        }
     }
     private void setMetric(boolean alternate) {
         boolean changed = readings.alternate != alternate;
         readings.alternate = alternate;
-        primaryMetric.setSelected(!alternate); secondaryMetric.setSelected(alternate);
+        metrics.select(alternate ? 1 : 0);
         primaryMetric.setTypeface(alternate ? Typeface.DEFAULT : Typeface.DEFAULT_BOLD);
         secondaryMetric.setTypeface(alternate ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
         primaryMetric.setTextColor(alternate ? pack.muted : pack.accent);
@@ -307,10 +481,10 @@ public final class ThemeHome extends LinearLayout {
                 if (point != cursor || cursorAlternate != readings.alternate || getContentDescription() == null) {
                     cursor = point;
                     cursorAlternate = readings.alternate;
-                    String description = point == null ? "等待前台采样" : clock.format(new Date(point.time))
+                    String description = point == null ? t("等待前台采样", "Waiting for a reading") : clock.format(new Date(point.time))
                             + "  " + number(point.value(cursorAlternate), cursorAlternate);
                     setTextIfChanged(cursorValue, description);
-                    setContentDescription((cursorAlternate ? second : first) + "趋势，" + description);
+                    setContentDescription((cursorAlternate ? second : first) + t("趋势，", " trend, ") + description);
                 }
                 if (point != null) {
                     long start = readings.points.getFirst().time, span = readings.points.getLast().time - start;
@@ -345,9 +519,9 @@ public final class ThemeHome extends LinearLayout {
                 info.setRangeInfo(null);
                 if (cursor != null) {
                     String position;
-                    if (cursor == readings.points.peekLast()) position = "最新采样";
-                    else if (cursor == readings.points.peekFirst()) position = "最早采样";
-                    else position = "位置 " + Math.round(100f * getProgress() / getMax()) + "%";
+                    if (cursor == readings.points.peekLast()) position = t("最新采样", "Latest sample");
+                    else if (cursor == readings.points.peekFirst()) position = t("最早采样", "First sample");
+                    else position = t("位置 ", "Position ") + Math.round(100f * getProgress() / getMax()) + "%";
                     info.setContentDescription(getContentDescription() + "，" + position);
                 }
             } else if (info.getRangeInfo() == null) {

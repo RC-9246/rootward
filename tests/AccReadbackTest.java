@@ -32,6 +32,11 @@ public final class AccReadbackTest {
                 + "@trip_target=90\n@trip_until=1900001800\n";
         AccBackend.State granted = new AccBackend.State(trip);
         require(granted.tripTarget == 90 && granted.tripUntil == 1900001800L && granted.holdLoaded);
+        require(!granted.holdUpdate && granted.coldWarm == 0);
+        AccBackend.State previous = new AccBackend.State(trip + "@hold_update=true\n@cold_limits=5 8\n");
+        require(previous.holdLoaded && previous.holdUpdate && previous.coldWarm == 8);
+        for (String bad : new String[]{"invalid", "12 12", "0 26", "11 10", "1 02", "-1 8"})
+            require(new AccBackend.State(trip + "@cold_limits=" + bad + "\n").coldWarm == -1);
         for (String invalidTrip : new String[]{
                 trip.replace("@trip_lo=50", "@trip_lo=49"), trip.replace("@trip_hi=75", "@trip_hi=80"),
                 trip.replace("@trip_target=90", "@trip_target=101"), trip.replace("@trip_until=1900001800", "@trip_until=?"),
@@ -77,18 +82,53 @@ public final class AccReadbackTest {
         require(saved.lower == 50 && saved.upper == 75 && saved.resumeTemp == 35 && saved.maxTemp == 40 && saved.resumeOverridesCapacity);
         Path writes = fixture.resolve("settings-written");
         require(Files.readAllLines(writes).size() == 1);
+        AccBackend.applyProfile(daily);
+        AccBackend.apply(50,75);
+        AccBackend.applyTemperature(35,40);
+        require(Files.readAllLines(writes).size() == 1);
+        Path version = fixture.resolve("version");
+        Files.write(version, "other-acc\n".getBytes(StandardCharsets.UTF_8));
+        require("other-acc".equals(AccBackend.read().version));
+        try {
+            AccBackend.apply(51,76);
+            throw new AssertionError("Unknown ACC accepted a change");
+        } catch (IOException expected) { require(expected.getMessage().contains("版本")); }
+        Files.delete(version);
+        Path wall = fixture.resolve("wall");
+        for (String value : new String[]{"unknown", "1000000000", "2100000000"}) {
+            Files.write(wall, value.getBytes(StandardCharsets.US_ASCII));
+            try {
+                AccBackend.apply(51,76);
+                throw new AssertionError("Untrusted time accepted " + value);
+            } catch (IOException expected) { require(expected.getMessage().contains("时限")); }
+        }
+        Files.delete(wall);
+        require(Files.readAllLines(writes).size() == 1);
+        System.out.println("PASS: skipped 3 duplicate settings writes and refused unknown version, bad clock, rollback, timeout");
         try {
             AccBackend.applyProfile(new CareProfile(5, 75, 35, 40));
             throw new AssertionError("Accepted overlap with shutdown capacity");
         } catch (IOException expected) { require(expected.getMessage().contains("关机阈值")); }
         require(Files.readAllLines(writes).size() == 1);
+        Files.write(cfg, (data + "@cold_limits=5 8\n").getBytes(StandardCharsets.UTF_8));
+        try {
+            AccBackend.applyTemperature(7, 41);
+            throw new AssertionError("Accepted a hot resume temperature below the cold recovery line");
+        } catch (IOException expected) { require(expected.getMessage().contains("回温线")); }
+        try {
+            AccBackend.applyProfile(new CareProfile(50, 75, 7, 41));
+            throw new AssertionError("Profile left no common recovery temperature");
+        } catch (IOException expected) { require(expected.getMessage().contains("回温线")); }
+        require(Files.readAllLines(writes).size() == 1);
+        require(AccBackend.applyTemperature(8, 41).resumeTemp == 8);
+        require(Files.readAllLines(writes).size() == 2);
         Files.createFile(fixture.resolve("mismatch"));
         try {
             AccBackend.applyProfile(new CareProfile(45, 55, 35, 38));
             throw new AssertionError("Accepted unconfirmed values");
         } catch (IOException expected) { require(expected.getMessage().contains("回读值")); }
-        require(Files.readAllLines(writes).size() == 2);
-        System.out.println("PASS: advanced readout, profile validation, single ACC write, four-field readback, thermal suffix and mismatch");
+        require(Files.readAllLines(writes).size() == 3);
+        System.out.println("PASS: cold/warm and hot boundary interaction, advanced readout, profile validation, single ACC write, four-field readback, thermal suffix and mismatch");
         Files.write(fixture.resolve("daemon"), "11\n".getBytes(StandardCharsets.UTF_8));
         try {
             AccBackend.startDaemon();

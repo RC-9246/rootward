@@ -166,10 +166,17 @@ final class LongTerm {
   }
 
   static String report(SQLiteDatabase db) {
+    return report(db, false);
+  }
+
+  static String report(SQLiteDatabase db, boolean english) {
     SimpleDateFormat month = new SimpleDateFormat("yyyy-MM", Locale.ROOT);
     SimpleDateFormat day = new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT);
     StringBuilder out =
-        new StringBuilder("按已结束的合格充电片段统计，每次连续接电最多计一段。每月至少三段，且至少三分之二在中位数 ±15% 内才显示估值。");
+        new StringBuilder(english
+            ? "One completed segment per continuous connection. A monthly estimate needs at least"
+                + " three matching segments and at least two thirds within 15% of the median."
+            : "按已结束的合格充电片段统计，每次连续接电最多计一段。每月至少三段，且至少三分之二在中位数 ±15% 内才显示估值。");
     try (Cursor c =
         db.rawQuery(
             "SELECT b.generation,b.started,h.ts,h.span,h.mah FROM batteries b LEFT JOIN"
@@ -183,15 +190,16 @@ final class LongTerm {
         int nextGen = c.getInt(0);
         String bucket = c.isNull(2) ? "" : month.format(new Date(c.getLong(2)));
         if (gen != nextGen || !previous.equals(bucket)) {
-          appendMonth(out, previous, values, minSpan, maxSpan);
+          appendMonth(out, previous, values, minSpan, maxSpan, english);
           values.clear();
           minSpan = 100;
           maxSpan = 0;
           if (gen != nextGen) {
-            out.append("\n\n电池 ").append(nextGen);
+            out.append(english ? "\n\nBattery " : "\n\n电池 ").append(nextGen);
             if (c.getLong(1) > 0)
-              out.append(" · ").append(day.format(new Date(c.getLong(1)))).append(" 标记更换");
-            if (c.isNull(2)) out.append("\n暂无合格片段");
+              out.append(" · ").append(day.format(new Date(c.getLong(1))))
+                  .append(english ? " replacement logged" : " 标记更换");
+            if (c.isNull(2)) out.append(english ? "\nNo qualifying segments yet" : "\n暂无合格片段");
           }
           gen = nextGen;
           previous = bucket;
@@ -202,13 +210,14 @@ final class LongTerm {
           maxSpan = Math.max(maxSpan, c.getInt(3));
         }
       }
-      appendMonth(out, previous, values, minSpan, maxSpan);
+      appendMonth(out, previous, values, minSpan, maxSpan, english);
     }
     return out.toString();
   }
 
   private static void appendMonth(
-      StringBuilder out, String month, List<Double> values, int minSpan, int maxSpan) {
+      StringBuilder out, String month, List<Double> values, int minSpan, int maxSpan,
+      boolean english) {
     if (values.isEmpty()) return;
     Collections.sort(values);
     double center = BatteryAnalysis.median(values);
@@ -220,12 +229,13 @@ final class LongTerm {
         .append(good.size())
         .append('/')
         .append(values.size())
-        .append(" 段一致，观测跨度 ")
+        .append(english ? " matching · level gain " : " 段一致，观测跨度 ")
         .append(minSpan)
         .append("–")
         .append(maxSpan)
-        .append("% · ");
-    if (good.size() < 3 || good.size() * 3 < values.size() * 2) out.append("样本不足或分歧较大");
+        .append(english ? " pp · " : "% · ");
+    if (good.size() < 3 || good.size() * 3 < values.size() * 2)
+      out.append(english ? "Insufficient or inconsistent data" : "样本不足或分歧较大");
     else out.append(Math.round(BatteryAnalysis.median(good))).append(" mAh");
   }
 }
